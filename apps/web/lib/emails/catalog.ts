@@ -1,5 +1,6 @@
 import type { RenderedEmail } from "./shell";
 import { pricingQuotationEmail } from "./pricing";
+import { researchPricingCardEmail } from "./pricing-card";
 
 /**
  * The emails an admin may send by hand from Admin -> Send emails.
@@ -25,6 +26,13 @@ export interface Campaign {
 }
 
 export const CAMPAIGNS: Campaign[] = [
+  {
+    slug: "pricing-card",
+    name: "Research pricing card",
+    description:
+      "The light card: each deliverable with its icon and price, the two payment halves, and who pays the APC.",
+    build: researchPricingCardEmail,
+  },
   {
     slug: "pricing",
     name: "Pricing quotation",

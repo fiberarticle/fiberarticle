@@ -13,6 +13,7 @@ export { verifyEmail } from "./verify-email";
 export { passwordResetEmail } from "./password-reset";
 export { passwordChangedEmail } from "./password-changed";
 export { pricingQuotationEmail } from "./pricing";
+export { researchPricingCardEmail } from "./pricing-card";
 export { fullAccessEmail } from "./full-access";
 export type {
   FullAccessReceipt,
