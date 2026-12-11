@@ -1,30 +1,94 @@
-# Supabase free-tier projects pause after about a week of inactivity, which
-# would take the whole product down. This ping keeps the database awake.
+# Supabase pauses a Free plan project when it sees too little user database
+# activity over 7 days. Its docs say "a few user requests to the database each
+# day" is usually enough, so this job reads a real app table four times a day.
+# The old version ran SELECT now() twice a week; it succeeded from 12 Nov on,
+# yet the project was still paused on 21 Nov and warned again on 2 Dec.
 #
 # Required repository secret:
-#   SUPABASE_KEEPALIVE_DATABASE_URL - the session-pooler connection string
-#   (postgresql://USER:PASSWORD@HOST:5432/postgres, password percent-encoded).
+#   SUPABASE_KEEPALIVE_DATABASE_URL
+#     Session pooler connection string. Best is the read-only "keepalive"
+#     role (see SETUP notes); the main postgres login also works:
+#     postgresql://keepalive.<project-ref>:<password>@<pooler-host>:5432/postgres
+#     Take the host from Supabase > Connect > Session pooler. Do not use the
+#     direct db.<project-ref>.supabase.co host: it is IPv6 only and GitHub
+#     runners cannot reach it. Percent-encode special characters in the
+#     password (for example @ becomes %40).
 
 name: Supabase keep-alive
 
 on:
   schedule:
-    # Twice a week (Mon and Thu, 03:17 UTC) so a single failed run never
-    # lets the ~7-day inactivity window elapse.
-    - cron: "17 3 * * 1,4"
+    # Every 6 hours at minute 23. GitHub can delay or drop scheduled runs at
+    # busy times, so four a day leaves plenty of margin.
+    - cron: "23 */6 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Ping the database
+      - name: Make sure psql is installed
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          psql --version
+
+      - name: Check the connection string
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_KEEPALIVE_DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "SUPABASE_KEEPALIVE_DATABASE_URL secret is not set." >&2
+            echo "::error::The SUPABASE_KEEPALIVE_DATABASE_URL secret is not set in this repository."
             exit 1
           fi
-          psql "$DATABASE_URL" -c "SELECT 'fiberarticle keep-alive', now();"
+          case "$DATABASE_URL" in
+            postgres://*|postgresql://*) ;;
+            *)
+              echo "::error::SUPABASE_KEEPALIVE_DATABASE_URL must start with postgresql://"
+              exit 1
+              ;;
+          esac
+          # Host part only, never the password.
+          host="${DATABASE_URL##*@}"
+          host="${host%%[:/?]*}"
+          case "$host" in
+            db.*.supabase.co)
+              echo "::error::The secret uses the direct host, which is IPv6 only and unreachable from GitHub. Use the Session pooler string from Supabase > Connect."
+              exit 1
+              ;;
+          esac
+          echo "Connecting to host: $host"
+
+      - name: Read from the database
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_KEEPALIVE_DATABASE_URL }}
+          PGCONNECT_TIMEOUT: "15"
+          PGSSLMODE: require
+          PGAPPNAME: fiberarticle-keepalive
+        run: |
+          # A few real reads of a small, non-personal table (Scimago journal
+          # ranks). Retried, so one network blip does not miss a whole run.
+          for attempt in 1 2 3; do
+            if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X -q -At \
+                 -c "SELECT 'keep-alive ' || now();" \
+                 -c "SELECT issn FROM public.journal_ranks LIMIT 1;" \
+                 -c "SELECT count(*) FROM (SELECT 1 FROM public.journal_ranks LIMIT 100) AS t;"
+            then
+              echo "Keep-alive read succeeded on attempt $attempt."
+              exit 0
+            fi
+            echo "Attempt $attempt failed, waiting before retry."
+            sleep $((attempt * 20))
+          done
+          echo "::error::Could not read from the Supabase database after 3 attempts. If the project is paused, resume it from the Supabase dashboard. Otherwise check the secret and the keepalive role."
+          exit 1
