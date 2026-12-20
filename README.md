@@ -130,7 +130,7 @@ Before paying, you can sign up and look around the dashboard. See the [pricing p
 
 ## License
 
-The source code is open under the [Apache License 2.0](LICENSE). The hosted app at [app.fiberarticle.com](https://app.fiberarticle.com) is a paid service.
+The source code is available under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can read, run and change it for personal, research, educational and other noncommercial use. Commercial use needs a separate licence, so [contact us](https://fiberarticle.com/contact/) for that. The hosted app at [app.fiberarticle.com](https://app.fiberarticle.com) is a paid service. Third-party files in this repository, such as fonts, LaTeX classes and citation styles, keep their own licences.
 
 <br>
 
