@@ -81,9 +81,9 @@ For quick questions. Ask anything and get a short answer with citations from the
 
 ## How it works
 
-Every agent works the same careful way, so what you get comes from real papers and not from AI guesswork.
+The webapp and the API run on one Oracle Cloud server. The four agents search real scholarly sources, use the AI model you choose, and save your work in Postgres.
 
-<img src=".github/assets/readme/how-it-works.png" alt="How Fiberarticle works: you ask, it finds and reads the papers, then writes with citations, and you edit and export" width="100%">
+<img src=".github/assets/readme/how-it-works.png" alt="Fiberarticle architecture: your browser reaches the Next.js webapp and the FastAPI server through Caddy on an Oracle Cloud VM. FastAPI runs the four AI agents, which search arXiv, OpenAlex, Semantic Scholar, Crossref and Unpaywall, call the chosen AI model and save to Supabase Postgres" width="100%">
 
 ### Why you can trust the output
 
