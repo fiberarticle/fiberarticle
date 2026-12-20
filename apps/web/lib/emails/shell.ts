@@ -13,7 +13,7 @@
 import { LOGO_CID } from "./logo";
 
 const SANS =
-  "'Bricolage Grotesque','Helvetica Neue',Helvetica,Arial,'Segoe UI',Roboto,sans-serif";
+  "'Google Sans','Helvetica Neue',Helvetica,Arial,'Segoe UI',Roboto,sans-serif";
 const MONO = "'IBM Plex Mono','SFMono-Regular',Consolas,'Courier New',monospace";
 
 /** What every template returns, ready to hand to sendEmail. */
@@ -176,7 +176,7 @@ export function renderShell({
 <meta name="supported-color-schemes" content="light dark">
 <title>${esc(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
 <!--[if mso]>
 <xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch><o:AllowPNG/></o:OfficeDocumentSettings></xml>

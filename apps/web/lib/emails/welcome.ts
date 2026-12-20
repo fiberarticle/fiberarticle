@@ -53,7 +53,7 @@ export function welcomeEmail({ firstName }: WelcomeEmailProps): RenderedEmail {
     rule(30, 26),
     // Section label: same treatment as the eyebrow, with room under it for
     // the numbered list that follows.
-    `<tr><td class="sh d-accent" style="padding:0 44px 20px 44px;font-family:'Bricolage Grotesque','Helvetica Neue',Helvetica,Arial,'Segoe UI',Roboto,sans-serif;font-size:11px;line-height:15px;mso-line-height-rule:exactly;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#8A4A03;">Three steps to your first draft</td></tr>`,
+    `<tr><td class="sh d-accent" style="padding:0 44px 20px 44px;font-family:'Google Sans','Helvetica Neue',Helvetica,Arial,'Segoe UI',Roboto,sans-serif;font-size:11px;line-height:15px;mso-line-height-rule:exactly;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#8A4A03;">Three steps to your first draft</td></tr>`,
     numberedSteps(STEPS),
     button(url, "Unlock Fiberarticle", "primary", 32),
     paragraph(

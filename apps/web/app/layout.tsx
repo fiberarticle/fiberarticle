@@ -1,17 +1,8 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Newsreader } from "next/font/google";
+import { Newsreader } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { Theme } from "@radix-ui/themes";
-import { FONT_INIT_SCRIPT } from "@/lib/font-pref";
 import "./globals.css";
-
-// Bricolage is the optional interface font now (Google Sans is the default),
-// so it is not preloaded: the browser fetches it only for people who pick it.
-const bricolage = Bricolage_Grotesque({
-  subsets: ["latin"],
-  variable: "--font-bricolage",
-  preload: false,
-});
 
 const newsreader = Newsreader({
   subsets: ["latin"],
@@ -40,12 +31,10 @@ export default function RootLayout({
     // system font.
     <html
       lang="en"
-      className={`${bricolage.variable} ${newsreader.variable}`}
+      className={newsreader.variable}
       suppressHydrationWarning
     >
       <head>
-        {/* Apply the saved interface font before the first paint. */}
-        <script dangerouslySetInnerHTML={{ __html: FONT_INIT_SCRIPT }} />
         <link
           rel="preload"
           href="/fonts/google-sans/GoogleSans-latin.woff2"

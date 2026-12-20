@@ -59,7 +59,7 @@ const CARD = `<div id="card" style="width:760px;background:#f2f2f3;padding:30px 
   <div style="display:flex;align-items:center;gap:8px;padding:8px 8px 28px 22px">
     <div style="width:58px;height:58px;flex:none">${logo}</div>
     <div style="display:flex;align-items:center;gap:18px;white-space:nowrap">
-      <span style="font-size:30px;font-weight:700;letter-spacing:-.02em;background:linear-gradient(90deg,#b3782d 0%,#c2842b 62%,#fca91e 100%);-webkit-background-clip:text;background-clip:text;color:transparent">Fiberarticle</span>
+      <span style="font-size:30px;font-weight:600;letter-spacing:-.02em;background:linear-gradient(90deg,#b3782d 0%,#c2842b 62%,#fca91e 100%);-webkit-background-clip:text;background-clip:text;color:transparent">Fiberarticle</span>
       <span style="width:2px;height:30px;background:#c7c7cc;border-radius:2px"></span>
       <span style="font-size:24px;font-weight:500;color:#6e6e73">Research Work Pricing</span>
     </div>
@@ -78,8 +78,8 @@ const CARD = `<div id="card" style="width:760px;background:#f2f2f3;padding:30px 
 </div>`;
 
 const html = `<!doctype html><html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>*{margin:0;padding:0;box-sizing:border-box}body{background:#f2f2f3;font-family:Inter,sans-serif;-webkit-font-smoothing:antialiased}</style>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>*{margin:0;padding:0;box-sizing:border-box}body{background:#f2f2f3;font-family:'Google Sans',sans-serif;-webkit-font-smoothing:antialiased}</style>
 </head><body>${CARD}</body></html>`;
 
 const browser = await chromium.launch();

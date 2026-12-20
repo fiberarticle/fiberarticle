@@ -31,7 +31,7 @@ import type { RenderedEmail } from "./shell";
  */
 
 const SANS =
-  "'Bricolage Grotesque','Helvetica Neue',Helvetica,Arial,'Segoe UI',Roboto,sans-serif";
+  "'Google Sans','Helvetica Neue',Helvetica,Arial,'Segoe UI',Roboto,sans-serif";
 const MONO = "'IBM Plex Mono','SFMono-Regular',Consolas,'Courier New',monospace";
 
 /** Card, band, hairline, ink, muted ink: the flier's palette unchanged. The

@@ -20,7 +20,7 @@ import type { RenderedEmail } from "./shell";
  */
 
 const SANS =
-  "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif";
+  "'Google Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif";
 
 /** The card's own page colour, so the picture sits seamlessly on the mail. */
 const PAGE = "#f2f2f3";
@@ -33,9 +33,9 @@ const ASSET_BASE = (
   process.env.EMAIL_ASSET_BASE ?? "https://app.fiberarticle.com"
 ).replace(/\/$/, "");
 const CARD_SRC = `${ASSET_BASE}/email/pricing-card.png`;
-/** The file is 1520 x 2092, 2x for sharp text; shown at 600 wide. */
+/** The file is 1520 x 2082, 2x for sharp text; shown at 600 wide. */
 const CARD_W = 600;
-const CARD_H = 826;
+const CARD_H = 822;
 
 const ALT =
   "Fiberarticle, Research Work Pricing. " +

@@ -54,13 +54,9 @@
     U+A720-A7FF;
 }
 
-/* Interface font, picked in Settings > Preferences (lib/font-pref.ts sets
-   data-font on <html> before the first paint). Google Sans is the default. */
+/* Interface font: Google Sans everywhere in the app. */
 :root {
   --app-font: "Google Sans", ui-sans-serif, system-ui, sans-serif;
-}
-:root[data-font="bricolage"] {
-  --app-font: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
