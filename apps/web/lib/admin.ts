@@ -23,8 +23,10 @@ export type AdminUserRow = {
   role: "user" | "admin";
   /** "full" once they paid or an admin gave access; admins pass either way. */
   access: "full" | "locked";
-  /** When they last bought full access, or null if they never paid. */
+  /** When they last paid, for lifetime access or a plan; null if never. */
   paid_at: string | null;
+  /** The plan that is running, or null (lifetime, given, or locked). */
+  plan: "monthly" | "yearly" | null;
   image: string | null;
   created_at: string;
   ai_mode: AiMode | null;

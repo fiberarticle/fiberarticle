@@ -47,7 +47,7 @@ export interface FullAccessEmailProps {
   subscription?: FullAccessSubscription;
 }
 
-const FEATURES =
+export const FEATURES =
   "the Researcher, the Literature Reviewer, the Article Writer, the AI Assistant and Extract";
 
 const METHOD_LABEL: Record<string, string> = {
@@ -60,13 +60,13 @@ const METHOD_LABEL: Record<string, string> = {
   cardless_emi: "Cardless EMI",
 };
 
-function methodLabel(method: string | null): string {
+export function methodLabel(method: string | null): string {
   if (!method) return "Online payment";
   return METHOD_LABEL[method] ?? method.charAt(0).toUpperCase() + method.slice(1);
 }
 
 /** "₹17,053": Indian digit grouping, whole rupees. */
-function rupees(value: number): string {
+export function rupees(value: number): string {
   return `₹${Math.round(value).toLocaleString("en-IN")}`;
 }
 
@@ -99,7 +99,7 @@ export function fullAccessEmail({
 
   const receiptRows: Array<[string, string]> = paid
     ? [
-        ["Product", "Fiberarticle full access"],
+        ["Product", "Fiberarticle lifetime access"],
         ["Plan price", rupees(receipt.planInr)],
         ["Gateway charges", rupees(receipt.feeInr)],
         ["Total paid", rupees(receipt.totalInr)],

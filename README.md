@@ -118,13 +118,18 @@ You can sign in with email and password, with Google, or with a Microsoft work, 
 
 ## Pricing
 
-Fiberarticle is a **one-time payment, not a subscription**. Pay once and every agent and feature is unlocked for your account.
+Subscribe, or pay once and use it forever. Every plan opens every agent and feature.
 
-- **Individuals in India:** a one-time price of ₹19,999 plus payment gateway charges, paid securely through Razorpay with UPI, cards or net banking.
+- **Monthly:** ₹999 a month, with 30 research tasks a month.
+- **Yearly:** ₹4,799 a year, with 30 research tasks a month. That is 60% less than paying by the month.
+- **Lifetime:** ₹19,999 once, plus payment gateway charges, with unlimited research tasks and nothing to renew.
+
+Individuals in India pay securely through Razorpay. Plans renew by UPI Autopay or card; lifetime access also takes net banking and wallets.
+
 - **Universities and organisations:** buy a 5-year plan through [Microsoft Marketplace](https://marketplace.microsoft.com/en-us/product/saas/fiberarticle.fiberarticle?tab=Overview) using your existing Microsoft billing.
 - **Want us to do it for you?** [Contact us](https://fiberarticle.com/contact/) and tell us what you need.
 
-<img src=".github/assets/readme/pricing.png" alt="The Fiberarticle pricing page: pay once at 19,999 rupees and use it yourself, or contact us and we do the work for you" width="100%">
+<img src=".github/assets/readme/pricing.png" alt="The Fiberarticle pricing page: subscribe for 999 rupees a month or 4,799 a year, pay 19,999 once and use it forever, or contact us and we do the work for you" width="100%">
 
 Before paying, you can sign up and look around the dashboard. See the [pricing page](https://fiberarticle.com/pricing/) for full details.
 

@@ -71,7 +71,17 @@ export function ledgerLabel(row: LedgerRow): LedgerLine {
         detail,
       };
     case "paid":
-      return { title: "Paid for full access", status: "Paid", tone: "success", detail };
+      return {
+        title:
+          row.sku === "subscription_monthly"
+            ? "Monthly plan"
+            : row.sku === "subscription_yearly"
+              ? "Yearly plan"
+              : "Paid for lifetime access",
+        status: "Paid",
+        tone: "success",
+        detail,
+      };
     case "refunded":
       return { title: "Payment refunded", status: "Refunded", tone: "warning", detail };
     case "failed":

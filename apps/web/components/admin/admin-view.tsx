@@ -71,7 +71,15 @@ function PersonBadges({ user }: { user: AdminUserRow }) {
         </Badge>
       ) : null}
       {user.role === "admin" ? null : user.access === "full" ? (
-        <Badge variant="success">{user.paid_at ? "Paid" : "Full access"}</Badge>
+        <Badge variant="success">
+          {user.plan === "monthly"
+            ? "Monthly"
+            : user.plan === "yearly"
+              ? "Yearly"
+              : user.paid_at
+                ? "Lifetime"
+                : "Full access"}
+        </Badge>
       ) : (
         <Badge variant="outline">Locked</Badge>
       )}

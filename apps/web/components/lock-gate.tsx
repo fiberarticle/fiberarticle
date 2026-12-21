@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { Paywall } from "@/components/paywall";
+import { productFrom } from "@/lib/unlock";
 
 /**
  * Pages a locked account may still open. The dashboard shows what
@@ -50,10 +51,20 @@ export function LockGate({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const [unlockOpen, setUnlockOpen] = React.useState(false);
+  // ?buy=yearly: they pressed Subscribe on the pricing page. The unlock page
+  // is up from the start and opens the checkout for that plan. Read once, so
+  // it survives the address being tidied up.
+  const buyParam = useSearchParams().get("buy");
+  const [buy] = React.useState(buyParam);
+  const [unlockOpen, setUnlockOpen] = React.useState(buy !== null);
 
   // A new page starts without the unlock page on top of it.
-  React.useEffect(() => setUnlockOpen(false), [pathname]);
+  const firstPath = React.useRef(pathname);
+  React.useEffect(() => {
+    if (firstPath.current === pathname) return;
+    firstPath.current = "";
+    setUnlockOpen(false);
+  }, [pathname]);
 
   const value = React.useMemo<LockState>(
     () => ({ locked, showUnlock: () => setUnlockOpen(true) }),
@@ -71,6 +82,7 @@ export function LockGate({
       {showPaywall && (
         <Paywall
           userName={userName}
+          buyNow={productFrom(buy)}
           onBack={preview ? () => setUnlockOpen(false) : undefined}
         />
       )}

@@ -159,8 +159,11 @@ async def delete_account_data(user_id: str = CurrentUser) -> None:
         "DELETE FROM chunks WHERE user_id = %s",
         "DELETE FROM user_prefs WHERE user_id = %s",
         "DELETE FROM llm_config WHERE user_id = %s",
+        "DELETE FROM run_usage WHERE user_id = %s",
     ):
         await execute(query, user_id)
+    # A monthly or yearly plan stops billing. Its record stays, like payments.
+    await billing.subscription_release(user_id)
     # A Microsoft Marketplace subscription is Microsoft's purchase record, not
     # the user's content: it stays, freed from the deleted account, so the
     # buyer can activate it on a new account from the Azure portal.

@@ -1,5 +1,6 @@
 import {
   fullAccessEmail,
+  planEmail,
   passwordChangedEmail,
   passwordResetEmail,
   verifyEmail,
@@ -60,6 +61,17 @@ const SAMPLES: Record<string, () => RenderedEmail> = {
         feeInr: 484,
         totalInr: 20483,
       },
+    }),
+  "plan-new": () =>
+    planEmail({
+      firstName: "Abdul",
+      plan: "monthly",
+      renewal: false,
+      paidUntil: new Date(SAMPLE_DATE.getTime() + 30 * 24 * 60 * 60 * 1000),
+      paymentId: "pay_SAMPLE1234567",
+      paidAt: SAMPLE_DATE,
+      method: "upi",
+      totalInr: 999,
     }),
   "full-access-grant": () =>
     fullAccessEmail({ firstName: "Abdul", via: "grant" }),

@@ -17,6 +17,7 @@ from llm.client import LlmNotConfigured, resolve_llm
 from llm.titles import schedule_title
 from models import PaperOut, ReviewOut, RunCreate, RunDetailOut, RunOut, RunUpdate
 from security import PaidUser
+from subscriptions import claim_run, release_run
 
 logger = logging.getLogger("fiberarticle.runs")
 
@@ -84,19 +85,26 @@ async def create_run(body: RunCreate, user_id: str = PaidUser) -> RunOut:
             body.seed_paper_ids,
         )
         seed_ids = [str(r["id"]) for r in owned]
-    row = await fetch_one(
-        """
-        INSERT INTO runs (user_id, topic, mode, filters, criteria, seed_paper_ids)
-        VALUES (%s, %s, %s, %s, %s, %s)
-        RETURNING *, 0 AS paper_count
-        """,
-        user_id,
-        body.topic.strip(),
-        body.mode,
-        jsonb(filters) if filters else None,
-        criteria,
-        jsonb(seed_ids) if seed_ids else None,
-    )
+    # Monthly and yearly plans include a number of runs a month. Resuming or
+    # retrying a failed run does not count again.
+    claim = await claim_run(user_id)
+    try:
+        row = await fetch_one(
+            """
+            INSERT INTO runs (user_id, topic, mode, filters, criteria, seed_paper_ids)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING *, 0 AS paper_count
+            """,
+            user_id,
+            body.topic.strip(),
+            body.mode,
+            jsonb(filters) if filters else None,
+            criteria,
+            jsonb(seed_ids) if seed_ids else None,
+        )
+    except Exception:
+        await release_run(claim)
+        raise
     start_run(
         str(row["id"]), user_id, body.topic.strip(), body.mode, filters, criteria, seed_ids
     )

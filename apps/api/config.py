@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     # rupees). Razorpay's fee is added on top of it, see billing.quote().
     full_access_price_inr: int = 19999
 
+    # The monthly and yearly plans, in whole rupees. These are what the buyer
+    # is charged: Razorpay's fee is inside them, not added on top. A new price
+    # applies to new subscribers only. The run limit counts research and
+    # literature review runs per subscription month, on both plans; lifetime
+    # access has no limit.
+    subscription_monthly_inr: int = 999
+    subscription_yearly_inr: int = 4799
+    subscription_runs_per_month: int = 30
+
     # Razorpay takes its fee out of every payment. The buyer pays it on top
     # of the plan price, so the full plan price reaches the account: 2%
     # platform fee plus 18% GST on that fee, the standard rate for Indian

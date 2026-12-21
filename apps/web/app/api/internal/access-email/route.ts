@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { prisma } from "@/lib/db";
 import { sendRendered } from "@/lib/email";
-import { fullAccessEmail } from "@/lib/emails";
+import { fullAccessEmail, planEmail } from "@/lib/emails";
 
 /**
  * Sends the "you now have full access" email for one payment record.
@@ -44,6 +44,7 @@ function firstNameOf(name: string, email: string): string {
 interface ClaimedRow {
   id: string;
   user_id: string;
+  sku: string;
   status: string;
   payment_id: string | null;
   method: string | null;
@@ -51,8 +52,15 @@ interface ClaimedRow {
   plan_amount: number;
   fee_amount: number;
   paid_at: Date | null;
-  /** The Microsoft Marketplace subscription of a "subscribed" row. */
+  /** The Microsoft Marketplace subscription of a "subscribed" row, or the
+   * Razorpay one a plan's charge belongs to. */
   ref: string | null;
+}
+
+interface PlanRow {
+  plan: "monthly" | "yearly";
+  period_end: Date | null;
+  charges: number;
 }
 
 interface SubscriptionRow {
@@ -79,7 +87,7 @@ export async function POST(request: Request) {
      WHERE id = ${id}::uuid
        AND receipt_sent_at IS NULL
        AND status IN ('paid', 'granted', 'subscribed')
- RETURNING id::text, user_id, status, payment_id, method, amount,
+ RETURNING id::text, user_id, sku, status, payment_id, method, amount,
            plan_amount, fee_amount, paid_at, ref`;
   const row = claimed[0];
   if (!row) return json({ ok: true, sent: false });
@@ -100,8 +108,28 @@ export async function POST(request: Request) {
         )[0]
       : undefined;
 
-  const email =
-    row.status === "subscribed"
+  const plan =
+    row.sku !== "full_access" && row.ref
+      ? (
+          await prisma.$queryRaw<PlanRow[]>`
+            SELECT s.plan, s.period_end,
+                   (SELECT count(*)::int FROM payments p WHERE p.ref = s.id) AS charges
+              FROM subscriptions s WHERE s.id = ${row.ref}`
+        )[0]
+      : undefined;
+
+  const email = plan
+    ? planEmail({
+        firstName: firstNameOf(user.name, user.email),
+        plan: plan.plan,
+        renewal: plan.charges > 1,
+        paidUntil: plan.period_end ?? new Date(),
+        paymentId: row.payment_id ?? "",
+        paidAt: row.paid_at ?? new Date(),
+        method: row.method,
+        totalInr: Math.round(row.amount / 100),
+      })
+    : row.status === "subscribed"
       ? fullAccessEmail({
           firstName: firstNameOf(user.name, user.email),
           via: "microsoft",

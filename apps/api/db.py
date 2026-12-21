@@ -313,7 +313,7 @@ async def _create_schema(conn) -> None:
         "ALTER TABLE extractions ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT false"
     )
     # Paid access. "user".access is the switch every feature checks: 'locked'
-    # until the one-time payment (or an admin grant), then 'full'. The column
+    # until a plan is paid for (or an admin grant), then 'full'. The column
     # belongs to Better Auth's table, so it is also declared in the web app's
     # Prisma schema; adding it here as well means a fresh database works no
     # matter which side starts first. Guarded, because on a brand new database
@@ -396,6 +396,61 @@ async def _create_schema(conn) -> None:
     # Which Microsoft Marketplace purchase a payments row belongs to (the
     # SaaS subscription id). Razorpay and admin rows leave it empty.
     await conn.execute("ALTER TABLE payments ADD COLUMN IF NOT EXISTS ref TEXT")
+    # Monthly and yearly plans billed by Razorpay, see subscriptions.py. Kept
+    # like payments: business records. period_end is the end of the time paid
+    # for (empty until the first charge) and is what access depends on.
+    #   status: created | authenticated | active | pending (a renewal failed,
+    #           Razorpay is retrying) | halted (it gave up) | cancelled |
+    #           completed | expired | paused
+    await conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subscriptions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            email TEXT,
+            plan TEXT NOT NULL,
+            plan_id TEXT NOT NULL,
+            status TEXT NOT NULL,
+            amount INT NOT NULL,
+            period_start TIMESTAMPTZ,
+            period_end TIMESTAMPTZ,
+            cancel_wanted BOOLEAN NOT NULL DEFAULT false,
+            livemode BOOLEAN NOT NULL DEFAULT true,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    await conn.execute(
+        "CREATE INDEX IF NOT EXISTS subscriptions_user_idx ON subscriptions (user_id)"
+    )
+    # Razorpay's plan ids, one per plan and price.
+    await conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS razorpay_plans (
+            id TEXT PRIMARY KEY,
+            plan TEXT NOT NULL,
+            amount INT NOT NULL,
+            livemode BOOLEAN NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            UNIQUE (plan, amount, livemode)
+        )
+        """
+    )
+    # Runs a subscriber has started, for the monthly limit. Not counted from
+    # the runs table, because deleting a run must not give it back.
+    await conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS run_usage (
+            id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    await conn.execute(
+        "CREATE INDEX IF NOT EXISTS run_usage_user_idx ON run_usage (user_id, created_at)"
+    )
     # Microsoft Marketplace subscriptions, as Microsoft last described them.
     # One row per SaaS subscription; user_id is the Fiberarticle account it
     # was activated on (empty until the buyer finishes on the landing page,

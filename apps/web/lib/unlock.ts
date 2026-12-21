@@ -3,16 +3,22 @@
 import * as React from "react";
 
 import { apiFetch, ApiError } from "@/lib/api";
-import type { BillingOrder, BillingStatus } from "@/lib/types";
+import type {
+  BillingOrder,
+  BillingStatus,
+  PlanCheckout,
+  PlanId,
+} from "@/lib/types";
 
 /**
- * Buying full access with Razorpay Standard Checkout.
+ * Buying lifetime access, or a monthly or yearly plan, with Razorpay
+ * Standard Checkout.
  *
- *   1. The API makes a Razorpay order in rupees for the price.
+ *   1. The API makes a Razorpay order (lifetime) or subscription (a plan).
  *   2. Razorpay's checkout opens over the page; the buyer pays by UPI, card,
  *      netbanking or wallet without leaving the app.
- *   3. On success the checkout hands back the order id, payment id and a
- *      signature, which the API verifies before unlocking the account.
+ *   3. On success the checkout hands back the payment id, the order or
+ *      subscription id and a signature, which the API verifies before unlocking the account.
  *
  * If step 3 cannot reach the API (a dropped connection right after paying),
  * the payment is not lost: Razorpay's webhook unlocks the account on its
@@ -22,8 +28,19 @@ import type { BillingOrder, BillingStatus } from "@/lib/types";
 
 const CHECKOUT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
 
+/** What is being bought. */
+export type Product = "lifetime" | PlanId;
+
+/** The product named in a link (/checkout?plan=yearly), or null. */
+export function productFrom(value: string | null | undefined): Product | null {
+  return value === "monthly" || value === "yearly" || value === "lifetime"
+    ? value
+    : null;
+}
+
 interface RazorpaySuccess {
-  razorpay_order_id: string;
+  razorpay_order_id?: string;
+  razorpay_subscription_id?: string;
   razorpay_payment_id: string;
   razorpay_signature: string;
 }
@@ -74,6 +91,14 @@ export type UnlockPhase = "idle" | "starting" | "open" | "confirming" | "done";
 const CONFIRM_POLL_MS = 3000;
 const CONFIRM_POLL_TRIES = 20;
 
+/** A subscriber buying lifetime access is already unlocked, so for that the
+ * payment itself has to show up, not just an open account. */
+function arrived(status: BillingStatus, product: Product): boolean {
+  return product === "lifetime"
+    ? status.via === "payment"
+    : status.access === "full";
+}
+
 export function useUnlock(onUnlocked: (status: BillingStatus) => void) {
   const [phase, setPhase] = React.useState<UnlockPhase>("idle");
   const [error, setError] = React.useState<string | null>(null);
@@ -81,12 +106,12 @@ export function useUnlock(onUnlocked: (status: BillingStatus) => void) {
   unlockedRef.current = onUnlocked;
 
   /** After a failed verify call: wait for the webhook to unlock the account. */
-  const waitForWebhook = React.useCallback(async () => {
+  const waitForWebhook = React.useCallback(async (product: Product) => {
     for (let i = 0; i < CONFIRM_POLL_TRIES; i += 1) {
       await new Promise((r) => setTimeout(r, CONFIRM_POLL_MS));
       try {
         const status = await apiFetch<BillingStatus>("/v1/billing");
-        if (status.access === "full") {
+        if (arrived(status, product)) {
           setPhase("done");
           setError(null);
           unlockedRef.current(status);
@@ -102,12 +127,18 @@ export function useUnlock(onUnlocked: (status: BillingStatus) => void) {
     );
   }, []);
 
-  const start = React.useCallback(async () => {
+  const start = React.useCallback(async (product: Product) => {
     setError(null);
     setPhase("starting");
+    const plan = product === "lifetime" ? null : product;
     try {
       const [order, { CHECKOUT_LOGO }] = await Promise.all([
-        apiFetch<BillingOrder>("/v1/billing/order", { method: "POST" }),
+        plan
+          ? apiFetch<PlanCheckout>("/v1/billing/subscribe", {
+              method: "POST",
+              body: JSON.stringify({ plan }),
+            })
+          : apiFetch<BillingOrder>("/v1/billing/order", { method: "POST" }),
         import("@/lib/checkout-logo"),
         loadCheckout(),
       ]);
@@ -116,9 +147,13 @@ export function useUnlock(onUnlocked: (status: BillingStatus) => void) {
 
       const checkout = new Razorpay({
         key: order.key_id,
-        order_id: order.order_id,
-        amount: order.amount,
-        currency: order.currency,
+        ...("subscription_id" in order
+          ? { subscription_id: order.subscription_id }
+          : {
+              order_id: order.order_id,
+              amount: order.amount,
+              currency: order.currency,
+            }),
         name: "Fiberarticle",
         description: order.description,
         image: CHECKOUT_LOGO,
@@ -136,18 +171,18 @@ export function useUnlock(onUnlocked: (status: BillingStatus) => void) {
           setPhase("confirming");
           setError(null);
           try {
-            const status = await apiFetch<BillingStatus>("/v1/billing/verify", {
-              method: "POST",
-              body: JSON.stringify(response),
-            });
-            if (status.access === "full") {
+            const status = await apiFetch<BillingStatus>(
+              plan ? "/v1/billing/subscription/verify" : "/v1/billing/verify",
+              { method: "POST", body: JSON.stringify(response) }
+            );
+            if (arrived(status, product)) {
               setPhase("done");
               unlockedRef.current(status);
               return;
             }
-            await waitForWebhook();
+            await waitForWebhook(product);
           } catch {
-            await waitForWebhook();
+            await waitForWebhook(product);
           }
         },
       });

@@ -286,6 +286,8 @@ export interface LanguageOption {
 /** One row of someone's purchase and access history (payments table). */
 export interface LedgerRow {
   id: string;
+  /** What the row is for: lifetime access or a charge of a plan. */
+  sku: "full_access" | "subscription_monthly" | "subscription_yearly";
   /** "razorpay" for a payment, "admin" for a grant or a removal by hand,
    * "microsoft" for a Microsoft Marketplace subscription event. */
   provider: "razorpay" | "admin" | "microsoft";
@@ -361,11 +363,33 @@ export interface MarketplaceActivation {
   access: "full" | "locked";
 }
 
+export type PlanId = "monthly" | "yearly";
+
+/** The account's monthly or yearly plan, running or over. */
+export interface PlanSubscription {
+  plan: PlanId;
+  /** active: renews on its own. past_due: a renewal failed and Razorpay is
+   * trying again. cancelled: open until period_end. ended: over. */
+  state: "active" | "past_due" | "cancelled" | "ended";
+  price_inr: number;
+  period_end: string;
+  /** Null when no monthly limit applies. */
+  runs_used: number | null;
+  runs_limit: number | null;
+  runs_reset_at: string | null;
+}
+
 export interface BillingStatus {
   access: "full" | "locked";
-  /** How the account got its access: admin role, a payment, a Microsoft
-   * Marketplace subscription, or a grant. */
-  via: "admin" | "payment" | "microsoft" | "grant" | "none";
+  /** How the account got its access: admin role, a lifetime payment, a
+   * monthly or yearly plan, a Microsoft Marketplace subscription, or a
+   * grant. */
+  via: "admin" | "payment" | "subscription" | "microsoft" | "grant" | "none";
+  /** Prices of the plans in whole rupees, everything included. */
+  plans: { id: PlanId; price_inr: number }[];
+  runs_per_month: number;
+  subscription: PlanSubscription | null;
+  /** Lifetime access. */
   price: {
     /** Whole rupees. plan: the plan price. fee: Razorpay's fee, paid by the
      * buyer on top. total: what the buyer is charged. */
@@ -390,6 +414,15 @@ export interface BillingOrder {
   plan_inr: number;
   fee_inr: number;
   total_inr: number;
+  name: string;
+  email: string;
+  description: string;
+}
+
+/** What the API returns when a subscription checkout is started. */
+export interface PlanCheckout {
+  key_id: string;
+  subscription_id: string;
   name: string;
   email: string;
   description: string;

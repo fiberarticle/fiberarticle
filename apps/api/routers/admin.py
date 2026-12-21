@@ -58,6 +58,7 @@ USER_OWNED_TABLES = (
     "runs",
     "user_prefs",
     "llm_config",
+    "run_usage",
 )
 
 
@@ -72,8 +73,10 @@ class AdminUserRow(BaseModel):
     role: str
     # "full" or "locked": whether the features are open to this account.
     access: str
-    # When they last bought full access (null if they never paid).
+    # When they last paid, for lifetime access or a plan (null if never).
     paid_at: datetime | None
+    # "monthly" or "yearly" while a plan is running, else null.
+    plan: str | None = None
     image: str | None
     created_at: datetime
     ai_mode: str | None
@@ -179,6 +182,7 @@ def _row_to_user(row: dict) -> AdminUserRow:
         role=row.get("role") or "user",
         access="full" if row.get("access") == "full" else "locked",
         paid_at=row.get("paid_at"),
+        plan=row.get("plan"),
         image=row.get("image"),
         created_at=row["createdAt"],
         ai_mode=row.get("mode"),
@@ -207,6 +211,13 @@ _USER_SELECT = """
            COALESCE(u.access, 'locked') AS access,
            (SELECT max(pm.paid_at) FROM payments pm
              WHERE pm.user_id = u.id AND pm.status = 'paid')             AS paid_at,
+           (SELECT sb.plan FROM subscriptions sb
+             WHERE sb.user_id = u.id AND sb.period_end > now()
+               AND u.access = 'full'
+               AND NOT EXISTS (SELECT 1 FROM payments pm
+                                WHERE pm.user_id = u.id AND pm.status = 'paid'
+                                  AND pm.sku = 'full_access')
+             ORDER BY sb.period_end DESC LIMIT 1)                        AS plan,
            c.mode,
            c.provider,
            c.model,
@@ -541,6 +552,8 @@ async def delete_user(user_id: str, admin_id: str = AdminUser) -> Ok:
         async with conn.transaction():
             for table in USER_OWNED_TABLES:
                 await conn.execute(f"DELETE FROM {table} WHERE user_id = %s", (user_id,))
+            # A monthly or yearly plan must not bill for a deleted account.
+            await billing._end_subscriptions(conn, user_id, access_too=True)
             # Microsoft Marketplace purchases outlive the account, like the
             # payments ledger; freed, so they can be activated on a new one.
             await conn.execute(
@@ -551,6 +564,7 @@ async def delete_user(user_id: str, admin_id: str = AdminUser) -> Ok:
             await conn.execute('DELETE FROM "session" WHERE "userId" = %s', (user_id,))
             await conn.execute('DELETE FROM "account" WHERE "userId" = %s', (user_id,))
             await conn.execute('DELETE FROM "user" WHERE id = %s', (user_id,))
+    billing._stop_subscriptions_later(user_id)
 
     return Ok(message="Account and all of its work deleted")
 

@@ -10,10 +10,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatRupees } from "@/lib/access";
+import { formatRupees, yearlySaving } from "@/lib/access";
 import { apiFetch, ApiError } from "@/lib/api";
 import { AZURE_PORTAL_URL, marketplaceLockReason } from "@/lib/marketplace";
-import type { BillingStatus } from "@/lib/types";
+import type { BillingStatus, PlanSubscription } from "@/lib/types";
 import { useUnlock } from "@/lib/unlock";
 
 function when(value: string | null): string {
@@ -23,6 +23,25 @@ function when(value: string | null): string {
     month: "short",
     year: "numeric",
   });
+}
+
+/** One sentence on a monthly or yearly plan, whatever state it is in. */
+function planSentence(sub: PlanSubscription): string {
+  const name =
+    sub.plan === "monthly"
+      ? `Monthly plan, ${formatRupees(sub.price_inr)} a month.`
+      : `Yearly plan, ${formatRupees(sub.price_inr)} a year.`;
+  const until = when(sub.period_end);
+  switch (sub.state) {
+    case "active":
+      return `${name} Renews on ${until}.`;
+    case "past_due":
+      return `${name} The renewal due on ${until} has not gone through yet. Razorpay is trying again, and your features stay open for a few days.`;
+    case "cancelled":
+      return `${name} Cancelled: every feature stays open until ${until}, and you will not be charged again.`;
+    case "ended":
+      return `Your ${sub.plan} plan ended on ${until}. Your work is safe and opens again with any plan.`;
+  }
 }
 
 /**
@@ -45,6 +64,31 @@ export function PlanPanel() {
       );
   }, []);
 
+  const [confirmCancel, setConfirmCancel] = React.useState(false);
+  const [cancelling, setCancelling] = React.useState(false);
+  const [cancelError, setCancelError] = React.useState<string | null>(null);
+
+  async function cancelPlan() {
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      setStatus(
+        await apiFetch<BillingStatus>("/v1/billing/subscription/cancel", {
+          method: "POST",
+        })
+      );
+      setConfirmCancel(false);
+    } catch (e) {
+      setCancelError(
+        e instanceof ApiError
+          ? e.message
+          : "Could not cancel. Check your connection and try again."
+      );
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   const { start, phase, error: payError, busy } = useUnlock((next) => {
     setStatus(next);
     // The layout decides between the unlock page and the features on the
@@ -64,7 +108,13 @@ export function PlanPanel() {
   }
 
   const full = status.access === "full";
-  const paid = status.history.find((r) => r.status === "paid");
+  const paid = status.history.find(
+    (r) => r.status === "paid" && r.sku === "full_access"
+  );
+  const plan = status.subscription;
+  const subscribed = status.via === "subscription" && plan !== null;
+  const monthly = status.plans.find((p) => p.id === "monthly")?.price_inr ?? 0;
+  const yearly = status.plans.find((p) => p.id === "yearly")?.price_inr ?? 0;
   const granted = status.history.find((r) => r.status === "granted");
   const microsoft = status.marketplace.find((s) => s.status === "Subscribed");
   const lockReason = full ? null : marketplaceLockReason(status.marketplace);
@@ -90,6 +140,8 @@ export function PlanPanel() {
             ? "Admin accounts always have full access."
             : status.via === "payment" && paid
               ? `Paid once on ${when(paid.paid_at)}. Nothing to renew: every feature stays open.`
+              : subscribed
+                ? planSentence(plan)
               : status.via === "microsoft" && microsoft
                 ? `Through your Microsoft Marketplace subscription${
                     microsoft.term_end
@@ -100,7 +152,10 @@ export function PlanPanel() {
                   }. Every feature is open.`
                 : status.via === "grant" && granted
                   ? `Given by an admin on ${when(granted.paid_at ?? granted.created_at)}. Every feature is open.`
-                  : (lockReason ?? "Every feature is locked until a one-time payment.")}
+                  : (lockReason ??
+                    (plan
+                      ? planSentence(plan)
+                      : "Every feature is locked until you subscribe or buy lifetime access."))}
         </span>
         {status.marketplace.length > 0 && (
           <span className="text-xs text-muted-foreground">
@@ -118,12 +173,110 @@ export function PlanPanel() {
         )}
       </div>
 
-      {!full && (
+      {subscribed && plan.runs_limit !== null && plan.runs_used !== null && (
+        <div className="flex flex-col gap-2">
+          <span className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="font-medium">Research tasks this month</span>
+            <span className="tabular-nums text-muted-foreground">
+              {plan.runs_used} of {plan.runs_limit}
+            </span>
+          </span>
+          <span
+            role="progressbar"
+            aria-label="Research tasks used this month"
+            aria-valuenow={plan.runs_used}
+            aria-valuemin={0}
+            aria-valuemax={plan.runs_limit}
+            className="h-2 overflow-hidden rounded-full bg-secondary"
+          >
+            <span
+              className="block h-full rounded-full bg-primary"
+              style={{
+                width: `${Math.min(100, (plan.runs_used / plan.runs_limit) * 100)}%`,
+              }}
+            />
+          </span>
+          {plan.state === "active" && (
+            <span className="text-xs text-muted-foreground">
+              A fresh {plan.runs_limit} open on {when(plan.runs_reset_at)}.
+              Resuming or retrying a failed one does not count.
+            </span>
+          )}
+        </div>
+      )}
+
+      {subscribed && plan.state !== "cancelled" && (
+        <div className="flex flex-col gap-3">
+          {confirmCancel ? (
+            <>
+              <span className="text-sm text-muted-foreground">
+                Cancel your {plan.plan} plan? You will not be charged again, and
+                every feature stays open until {when(plan.period_end)}. Your work
+                stays saved.
+              </span>
+              <span className="flex flex-wrap gap-2">
+                <Button
+                  variant="destructive"
+                  onClick={cancelPlan}
+                  disabled={cancelling}
+                  loading={cancelling}
+                >
+                  Cancel my plan
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setConfirmCancel(false)}
+                  disabled={cancelling}
+                >
+                  Keep it
+                </Button>
+              </span>
+            </>
+          ) : (
+            <Button
+              variant="secondary"
+              className="w-fit"
+              onClick={() => setConfirmCancel(true)}
+            >
+              Cancel plan
+            </Button>
+          )}
+          {cancelError && <Callout tone="error">{cancelError}</Callout>}
+        </div>
+      )}
+
+      {!full && status.payments_open && (
         <>
           <div className="h-px bg-border" />
           <div className="flex flex-col gap-3">
-            <span className="text-sm font-medium">Unlock full access</span>
+            <span className="text-sm font-medium">Subscribe</span>
             <span className="text-sm text-muted-foreground">
+              {status.runs_per_month} research tasks a month. A year costs{" "}
+              {yearlySaving(monthly, yearly)}% less than twelve months.
+            </span>
+            <span className="flex flex-wrap gap-2">
+              <Button onClick={() => start("monthly")} disabled={busy}>
+                {formatRupees(monthly)} a month
+              </Button>
+              <Button onClick={() => start("yearly")} disabled={busy}>
+                {formatRupees(yearly)} a year
+              </Button>
+            </span>
+          </div>
+        </>
+      )}
+
+      {(!full || subscribed) && (
+        <>
+          <div className="h-px bg-border" />
+          <div className="flex flex-col gap-3">
+            <span className="text-sm font-medium">
+              {subscribed ? "Move to lifetime access" : "Lifetime access"}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              {subscribed
+                ? "No monthly limit and nothing to renew. Your plan stops renewing the moment you pay. "
+                : ""}
               {formatRupees(price.plan_inr)} once, plus{" "}
               {formatRupees(price.fee_inr)} payment gateway charges:{" "}
               {formatRupees(price.total_inr)} in all.
@@ -131,7 +284,8 @@ export function PlanPanel() {
             {status.payments_open ? (
               <Button
                 className="w-fit"
-                onClick={start}
+                variant={subscribed ? "secondary" : "default"}
+                onClick={() => start("lifetime")}
                 disabled={busy}
                 loading={busy}
               >
@@ -196,7 +350,7 @@ export function PlanPanel() {
                 );
               })}
             </ul>
-            {status.via === "payment" && (
+            {(status.via === "payment" || status.via === "subscription") && (
               <span className="text-xs text-muted-foreground">
                 Questions about a payment? Write to admin@fiberarticle.com with
                 the payment ID.

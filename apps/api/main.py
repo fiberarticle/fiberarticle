@@ -5,7 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import billing as billing_service
 import marketplace as marketplace_service
+import subscriptions
 import telemetry
 from config import get_settings
 from db import close_pool, open_pool
@@ -83,7 +85,16 @@ async def lifespan(app: FastAPI):
         if get_settings().marketplace_configured
         else None
     )
+    # Monthly and yearly plans: renewals the webhook missed, cancellations
+    # Razorpay has not confirmed, and paid time that has run out.
+    sweeper = (
+        asyncio.create_task(subscriptions.sweep_loop())
+        if billing_service.payments_open()
+        else None
+    )
     yield
+    if sweeper is not None:
+        sweeper.cancel()
     if reconcile is not None:
         reconcile.cancel()
     await close_pool()

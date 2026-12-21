@@ -1,5 +1,9 @@
 """
-Paid access: one product, "full access", bought once.
+Paid access: one product, "full access", bought once or by subscription.
+
+This module sells it once, for good, and keeps the ledger. The monthly and
+yearly plans are in subscriptions.py; they write to the same ledger with their
+own sku, so a subscription payment is never mistaken for a lifetime one.
 
 The price is set and charged in Indian rupees. The Razorpay account takes
 Indian payment methods only (UPI, Indian cards, netbanking, wallets), so
@@ -19,6 +23,7 @@ Everything that changes who has access goes through this module:
                      account from the landing page
   marketplace_sync   Microsoft reports a subscription changed (suspended,
                      reinstated, cancelled), by webhook or on reconcile
+  lock_if_over       the time a subscriber paid for has passed
 
 Each writes a row to the payments table and flips "user".access in the same
 transaction, so the ledger and the switch can never disagree.
@@ -52,8 +57,8 @@ SKU = "full_access"
 RAZORPAY_API = "https://api.razorpay.com/v1"
 
 LOCKED_MESSAGE = (
-    "Fiberarticle is locked on this account. Unlock full access with a "
-    "one-time payment to use it."
+    "Fiberarticle is locked on this account. Subscribe or buy lifetime "
+    "access to use it."
 )
 
 
@@ -288,7 +293,12 @@ async def mark_paid(order_id: str, payment: dict) -> dict | None:
                 'SELECT access FROM "user" WHERE id = %s FOR UPDATE', (row["user_id"],)
             )
             owner = await cur.fetchone()
-            duplicate = owner is not None and owner.get("access") == "full"
+            # A subscriber moving to lifetime access is a real purchase too.
+            duplicate = (
+                owner is not None
+                and owner.get("access") == "full"
+                and await entitled_for_good(conn, row["user_id"])
+            )
             if duplicate:
                 logger.error(
                     "duplicate payment %s by user %s: they already had full access",
@@ -321,7 +331,10 @@ async def mark_paid(order_id: str, payment: dict) -> dict | None:
                 'UPDATE "user" SET access = %s, "updatedAt" = now() WHERE id = %s',
                 ("full", row["user_id"]),
             )
+            # Lifetime access replaces a subscription; it must not bill again.
+            await _end_subscriptions(conn, row["user_id"])
     forget_access(paid["user_id"])
+    _stop_subscriptions_later(paid["user_id"])
     if not duplicate:
         _send_access_email_later(str(paid["id"]))
     # Amounts are stored in paise; the event carries whole rupees.
@@ -353,15 +366,16 @@ async def mark_failed(order_id: str, reason: str | None) -> None:
     )
 
 
-async def _still_entitled(conn, user_id: str) -> bool:
-    """Whether the account keeps full access without the payment or the
-    subscription that just ended: another payment that still stands, a
-    Microsoft Marketplace subscription that is still live, or an admin whose
-    latest word on this account was to give access."""
+async def entitled_for_good(conn, user_id: str) -> bool:
+    """Whether the account has full access apart from a monthly or yearly
+    plan: a lifetime payment that still stands, a Microsoft Marketplace
+    subscription that is still live, or an admin whose latest word on this
+    account was to give access."""
     cur = await conn.execute(
         """
         SELECT EXISTS (
-                 SELECT 1 FROM payments WHERE user_id = %s AND status = 'paid'
+                 SELECT 1 FROM payments
+                  WHERE user_id = %s AND status = 'paid' AND sku = 'full_access'
                )
             OR EXISTS (
                  SELECT 1 FROM marketplace_subscriptions
@@ -378,6 +392,80 @@ async def _still_entitled(conn, user_id: str) -> bool:
     )
     row = await cur.fetchone()
     return bool(row and row["entitled"])
+
+
+# How long after a paid period a subscriber keeps access while Razorpay is
+# still trying to charge the renewal. Razorpay announces a debit a day ahead
+# and retries a failed one for about three days, so locking on the hour would
+# lock people whose renewal is on its way.
+_RENEWAL_GRACE = "interval '3 days'"
+
+
+async def subscribed(conn, user_id: str) -> bool:
+    """Whether a monthly or yearly plan covers this account right now."""
+    cur = await conn.execute(
+        f"""
+        SELECT 1 FROM subscriptions
+         WHERE user_id = %s
+           AND period_end + CASE
+                 WHEN status IN ('authenticated', 'active', 'pending')
+                      AND NOT cancel_wanted THEN {_RENEWAL_GRACE}
+                 ELSE interval '0' END > now()
+         LIMIT 1
+        """,
+        (user_id,),
+    )
+    return await cur.fetchone() is not None
+
+
+async def _still_entitled(conn, user_id: str) -> bool:
+    """Whether the account keeps full access without the payment or the
+    subscription that just ended."""
+    return await entitled_for_good(conn, user_id) or await subscribed(conn, user_id)
+
+
+async def standing(user_id: str) -> tuple[bool, bool]:
+    """(has access for good, is covered by a monthly or yearly plan)"""
+    async with get_pool().connection() as conn:
+        return await entitled_for_good(conn, user_id), await subscribed(conn, user_id)
+
+
+async def lock_if_over(user_id: str) -> None:
+    """Lock the account if nothing pays for its access any more."""
+    async with get_pool().connection() as conn:
+        async with conn.transaction():
+            await conn.execute('SELECT 1 FROM "user" WHERE id = %s FOR UPDATE', (user_id,))
+            if await _still_entitled(conn, user_id):
+                return
+            await conn.execute(
+                """
+                UPDATE "user" SET access = 'locked', "updatedAt" = now()
+                 WHERE id = %s AND access = 'full' AND COALESCE(role, 'user') <> 'admin'
+                """,
+                (user_id,),
+            )
+    forget_access(user_id)
+
+
+async def _end_subscriptions(conn, user_id: str, *, access_too: bool = False) -> None:
+    """Mark the account's monthly or yearly plan to be stopped at Razorpay.
+    access_too also gives up the paid time that is left."""
+    await conn.execute(
+        """
+        UPDATE subscriptions
+           SET cancel_wanted = true,
+               period_end = CASE WHEN %s THEN LEAST(period_end, now()) ELSE period_end END,
+               updated_at = now()
+         WHERE user_id = %s
+        """,
+        (access_too, user_id),
+    )
+
+
+def _stop_subscriptions_later(user_id: str) -> None:
+    import subscriptions  # subscriptions imports this module; import late to avoid a cycle
+
+    subscriptions.stop_unwanted_later(user_id)
 
 
 async def mark_refunded(payment: dict) -> None:
@@ -415,6 +503,20 @@ async def mark_refunded(payment: dict) -> None:
                 """,
                 (row["id"],),
             )
+            if row["sku"] != SKU and row["ref"]:
+                # A refunded month or year: if nothing newer was paid on that
+                # subscription, its time ends here and it stops billing.
+                await conn.execute(
+                    """
+                    UPDATE subscriptions
+                       SET period_end = LEAST(period_end, now()), cancel_wanted = true,
+                           updated_at = now()
+                     WHERE id = %s AND NOT EXISTS (
+                           SELECT 1 FROM payments
+                            WHERE ref = %s AND status = 'paid' AND created_at > %s)
+                    """,
+                    (row["ref"], row["ref"], row["created_at"]),
+                )
             if not await _still_entitled(conn, row["user_id"]):
                 await conn.execute(
                     """
@@ -424,6 +526,8 @@ async def mark_refunded(payment: dict) -> None:
                     (row["user_id"],),
                 )
     forget_access(row["user_id"])
+    if row["sku"] != SKU:
+        _stop_subscriptions_later(row["user_id"])
 
 
 async def set_access(user_id: str, access: str, admin_id: str, email: str | None) -> bool:
@@ -468,7 +572,12 @@ async def set_access(user_id: str, access: str, admin_id: str, email: str | None
                 'UPDATE "user" SET access = %s, "updatedAt" = now() WHERE id = %s',
                 ("full" if grant else "locked", user_id),
             )
+            if not grant:
+                # Nobody may be billed for access they no longer have.
+                await _end_subscriptions(conn, user_id, access_too=True)
     forget_access(user_id)
+    if not grant:
+        _stop_subscriptions_later(user_id)
     if grant:
         _send_access_email_later(str(ledger["id"]))
     return True
@@ -479,7 +588,7 @@ async def payments_of(user_id: str) -> list[dict]:
     checkout attempts are left out; they are noise to the person reading."""
     return await fetch_all(
         """
-        SELECT id::text, provider, status, amount, plan_amount, fee_amount,
+        SELECT id::text, sku, provider, status, amount, plan_amount, fee_amount,
                currency, order_id, payment_id, method, livemode, note, ref,
                paid_at, created_at
           FROM payments
@@ -766,6 +875,16 @@ async def marketplace_release(user_id: str) -> None:
                     (user_id,),
                 )
     forget_access(user_id)
+
+
+async def subscription_release(user_id: str) -> None:
+    """The account is being deleted: stop its monthly or yearly plan, so
+    nobody is billed for an account that no longer exists."""
+    async with get_pool().connection() as conn:
+        async with conn.transaction():
+            await _end_subscriptions(conn, user_id, access_too=True)
+    await lock_if_over(user_id)
+    _stop_subscriptions_later(user_id)
 
 
 async def marketplace_subscriptions_of(user_id: str) -> list[dict]:

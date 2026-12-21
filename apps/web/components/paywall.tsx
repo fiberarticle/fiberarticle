@@ -4,71 +4,203 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Check,
   CircleCheck,
-  ClipboardCheck,
-  FileDown,
-  HatGlasses,
-  Lock,
-  PenLine,
-  Table2,
-  UserRound,
+  Infinity as InfinityIcon,
+  Info,
+  RefreshCw,
+  type LucideIcon,
 } from "lucide-react";
 
+import "@/components/plan-cards.css";
 import { FiberMark } from "@/components/wordmark";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatRupees } from "@/lib/access";
+import { formatRupees, yearlySaving } from "@/lib/access";
 import { apiFetch, ApiError } from "@/lib/api";
 import { marketplaceLockReason } from "@/lib/marketplace";
-import type { BillingStatus } from "@/lib/types";
-import { useUnlock } from "@/lib/unlock";
+import type { BillingStatus, PlanId } from "@/lib/types";
+import { useUnlock, type Product } from "@/lib/unlock";
 import { cn } from "@/lib/utils";
 
 /** Where the policies the buyer agrees to live. */
 export const TERMS_URL = "https://fiberarticle.com/terms/";
 export const REFUND_URL = "https://fiberarticle.com/refund-policy/";
 
-// Same accents as the sidebar and the dashboard agent fan, so each feature
-// reads as the one the buyer will meet inside.
+// What every plan opens, in the words of the website's pricing page. The
+// accents are the sidebar's, so each feature reads as the one inside.
 const FEATURES = [
   {
-    icon: UserRound,
     accent: "#fca91e",
-    title: "Researcher",
-    body: "Deep runs across arXiv, OpenAlex, Semantic Scholar and Crossref.",
+    title: "AI Researcher",
+    body: "finds the right papers from 200 million+ across scholarly indexes.",
   },
   {
-    icon: ClipboardCheck,
     accent: "#50c158",
-    title: "Literature Reviewer",
-    body: "Evidence table, objectives, research gaps and future work.",
+    title: "AI Literature Reviewer",
+    body: "builds your evidence matrix and shows the gaps to work on.",
   },
   {
-    icon: PenLine,
     accent: "#ff7db1",
-    title: "Article Writer",
-    body: "Full journal-style articles with journal templates.",
+    title: "AI Article Writer",
+    body: "researches your topic, then writes a full manuscript.",
   },
   {
-    icon: HatGlasses,
     accent: "#4f90e4",
     title: "AI Assistant",
-    body: "Cited answers drawn from the best papers.",
+    body: "answers your research questions with citations from real papers.",
   },
   {
-    icon: Table2,
-    accent: "#9a6b45",
+    accent: "#d49a63",
     title: "Extract",
-    body: "Your own columns filled from papers, with a quote for every cell.",
+    body: "fills your own columns from papers, with a quote for every cell.",
   },
   {
-    icon: FileDown,
-    accent: "#c2842b",
+    accent: "#ffd98a",
     title: "Every export",
-    body: "Word, PDF, LaTeX and HTML, in 10,000+ citation styles.",
+    body: "Word, PDF, LaTeX and HTML, in your journal\u2019s template.",
   },
 ];
+
+/** The tongues of the flame above a card: place, height and flicker timing.
+ * Negative delays start them mid-cycle, so it never pulses as one block. */
+const TONGUES = [
+  ["10%", "66%", "3.7s", "-1.2s"],
+  ["28%", "75%", "3.2s", "-2.3s"],
+  ["42%", "72%", "4.1s", "-0.4s"],
+  ["56%", "70%", "3.4s", "-1.8s"],
+  ["70%", "64%", "3.9s", "-2.9s"],
+];
+
+/** One plan, drawn like the website's pricing page: a lit head with the price
+ * and the button, over a dark panel with what it covers. The colours and the
+ * light come from plan-cards.css, picked by tone. */
+function PlanCard({
+  tone,
+  icon: Icon,
+  label,
+  accent,
+  title,
+  periods,
+  rupees,
+  caption,
+  note,
+  lead,
+  action,
+}: {
+  tone: "blue" | "brown";
+  icon: LucideIcon;
+  label: string;
+  accent: string;
+  title: string;
+  periods?: React.ReactNode;
+  rupees?: number;
+  caption: string;
+  note: string;
+  /** The one line in which the plans differ: bold part, then the rest. */
+  lead: [string, string];
+  action: React.ReactNode;
+}) {
+  return (
+    <div className="fa-plan-slot">
+      <article className="fa-plan" data-tone={tone}>
+        <div className="fa-plan-flame">
+          <div className="fa-plan-fire" aria-hidden="true">
+            <div className="fa-plan-fire-sway">
+              <div className="fa-plan-fire-body" />
+            </div>
+            {TONGUES.map(([left, height, duration, delay]) => (
+              <span
+                key={left}
+                className="fa-plan-fire-tongue"
+                style={
+                  {
+                    left,
+                    height,
+                    "--fa-tongue-duration": duration,
+                    "--fa-tongue-delay": delay,
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+          </div>
+          <p className="fa-plan-flame-label">
+            <Icon className="fa-plan-flame-icon" aria-hidden="true" />
+            {label}
+            <span className="fa-plan-accent">{accent}</span>
+          </p>
+        </div>
+
+        <div className="fa-plan-head">
+          <div className="fa-plan-art" aria-hidden="true">
+            <div className="fa-plan-art-crisp" />
+          </div>
+          <h2 className={cn("fa-plan-title", periods && "fa-plan-title-short")}>
+            {title}
+          </h2>
+          {periods}
+          <div className="fa-plan-price">
+            {rupees ? (
+              <span className="fa-plan-amount">{formatRupees(rupees)}</span>
+            ) : (
+              <Skeleton className="h-10 w-28 bg-white/20" />
+            )}
+            <span className="fa-plan-caption">{caption}</span>
+          </div>
+          <div className="fa-plan-action">
+            {action}
+            <p className="fa-plan-note">
+              <Info className="fa-plan-note-icon" aria-hidden="true" />
+              {note}
+            </p>
+          </div>
+        </div>
+
+        <section className="fa-plan-panel">
+          <div className="fa-plan-panel-glow" aria-hidden="true">
+            <div className="fa-plan-panel-burn" />
+            <div className="fa-plan-panel-lit">
+              <div className="fa-plan-panel-fill" />
+              <div className="fa-plan-panel-rim" />
+            </div>
+          </div>
+          <p className="fa-plan-panel-head">
+            <Icon className="fa-plan-panel-icon" aria-hidden="true" />
+            <span className="fa-plan-accent">What you get</span>
+          </p>
+          <div className="fa-plan-panel-body">
+            <div className="fa-plan-panel-inner">
+              <ul className="fa-plan-list">
+                <li className="fa-plan-row">
+                  <Check className="fa-plan-tick" aria-hidden="true" />
+                  <span>
+                    <strong className="fa-plan-feature">{lead[0]}</strong>{" "}
+                    {lead[1]}
+                  </span>
+                </li>
+                {FEATURES.map((f) => (
+                  <li key={f.title} className="fa-plan-row">
+                    <Check className="fa-plan-tick" aria-hidden="true" />
+                    <span>
+                      <strong
+                        className="fa-plan-feature"
+                        style={{ color: f.accent }}
+                      >
+                        {f.title}:
+                      </strong>{" "}
+                      {f.body}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+      </article>
+    </div>
+  );
+}
 
 /**
  * The page a locked account sees in place of every feature.
@@ -80,9 +212,12 @@ const FEATURES = [
  */
 export function Paywall({
   userName,
+  buyNow = null,
   onBack,
 }: {
   userName: string;
+  /** Chosen on the pricing page: its checkout opens without another click. */
+  buyNow?: Product | null;
   /** Set when the page was opened over the dashboard preview: shows a way
    * back to it. */
   onBack?: () => void;
@@ -126,9 +261,44 @@ export function Paywall({
     if (status?.access === "full") router.refresh();
   }, [status, router]);
 
+  const [period, setPeriod] = React.useState<PlanId>(
+    buyNow === "yearly" ? "yearly" : "monthly"
+  );
+  // Which of the two buttons was pressed, so only that one shows progress.
+  const [buying, setBuying] = React.useState<Product | null>(null);
+  const buy = React.useCallback(
+    (product: Product) => {
+      setBuying(product);
+      start(product);
+    },
+    [start]
+  );
+
+  // Once only: closing the checkout leaves them here with both plans in view,
+  // and the address is tidied so a refresh does not open it again.
+  const opened = React.useRef(false);
+  React.useEffect(() => {
+    if (!buyNow || opened.current) return;
+    if (!status?.payments_open || status.access === "full") return;
+    opened.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    buy(buyNow);
+  }, [buyNow, status, buy]);
+
   const price = status?.price;
+  const monthly = status?.plans.find((p) => p.id === "monthly")?.price_inr;
+  const yearly = status?.plans.find((p) => p.id === "yearly")?.price_inr;
+  const planPrice = period === "monthly" ? monthly : yearly;
   const firstName = userName.trim().split(/\s+/)[0];
-  const lockReason = marketplaceLockReason(status?.marketplace);
+  const ended = status?.subscription?.state === "ended" ? status.subscription : null;
+  const lockReason =
+    marketplaceLockReason(status?.marketplace) ??
+    (ended
+      ? `Your ${ended.plan} plan ended on ${new Date(ended.period_end).toLocaleDateString(
+          undefined,
+          { day: "numeric", month: "long" }
+        )}. Your work is safe and opens again with any plan.`
+      : null);
 
   if (phase === "done") {
     return (
@@ -168,168 +338,131 @@ export function Paywall({
             Unlock Fiberarticle
           </h1>
           <p className="max-w-lg text-sm text-muted-foreground sm:text-base">
-            One payment opens every feature on your account, for good. No
-            subscription and nothing to renew.
+            Subscribe by the month or the year, or pay once and use it
+            forever. Every plan opens every feature.
           </p>
         </div>
 
         {loadError && <Callout tone="error">{loadError}</Callout>}
         {lockReason && <Callout tone="warning">{lockReason}</Callout>}
 
-        <div className="grid gap-4 md:grid-cols-[1.15fr_1fr]">
-          {/* What they get. */}
-          <div
-            className={cn(
-              "rounded-3xl border border-border p-5 sm:p-6",
-              "bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--card)_88%,white),var(--card))]",
-              // Dark mode takes a little of the brand brown so the surface
-              // never reads as flat grey.
-              "dark:border-[color-mix(in_oklab,#9a6b45_22%,var(--border))]",
-              "dark:bg-[linear-gradient(to_bottom,color-mix(in_oklab,#9a6b45_13%,var(--card)),color-mix(in_oklab,#9a6b45_4%,var(--card)))]",
-              "shadow-[inset_0_1.5px_0_var(--classic-highlight),inset_0_-1px_0_var(--classic-shade),0_18px_40px_-22px_rgba(0,0,0,0.45)]"
-            )}
-          >
-            <p className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              <Lock className="size-3.5" /> Everything this unlocks
-            </p>
-            <ul className="flex flex-col gap-3.5">
-              {FEATURES.map((f) => {
-                const Icon = f.icon;
-                return (
-                  <li key={f.title} className="flex items-start gap-3">
-                    <Icon
-                      className="mt-0.5 size-[18px] shrink-0"
-                      style={{ color: f.accent }}
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold">
-                        {f.title}
-                      </span>
-                      <span className="block text-[13px] leading-relaxed text-muted-foreground">
-                        {f.body}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+        {status && !status.payments_open && (
+          <Callout tone="info">
+            Payments open soon. Write to{" "}
+            <a href="mailto:admin@fiberarticle.com">admin@fiberarticle.com</a>{" "}
+            and we will set up your access.
+          </Callout>
+        )}
+        {error && <Callout tone="error">{error}</Callout>}
 
-          {/* The price and the button. Amber inner glow, solid surface.
-              First on phones, so the price and the button are on screen
-              without scrolling past the feature list. */}
-          <div
-            className={cn(
-              "order-first flex flex-col rounded-3xl border p-5 sm:p-6 md:order-none",
-              "border-[color-mix(in_oklab,#fca91e_30%,var(--border))]",
-              "bg-[linear-gradient(to_bottom,color-mix(in_oklab,#fca91e_9%,var(--card)),var(--card)_70%)]",
-              "dark:bg-[linear-gradient(to_bottom,color-mix(in_oklab,#fca91e_16%,var(--card)),color-mix(in_oklab,#fca91e_5%,var(--card)))]",
-              "shadow-[inset_0_0_30px_2px_color-mix(in_oklab,#fca91e_22%,transparent),inset_0_1.5px_0_var(--classic-highlight),inset_0_-1px_0_var(--classic-shade),0_22px_44px_-22px_rgba(0,0,0,0.55)]"
-            )}
-          >
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#b26d12] dark:text-[#f7c56c]">
-              Full access
-            </p>
-            <div className="mt-2 flex items-end gap-2">
-              {price ? (
-                <span className="text-5xl font-semibold tracking-tight tabular-nums">
-                  {formatRupees(price.plan_inr)}
-                </span>
-              ) : (
-                <Skeleton className="h-12 w-28" />
-              )}
-              <span className="pb-1.5 text-sm text-muted-foreground">
-                one-time
-              </span>
-            </div>
-
-            <div className="mt-5 flex flex-col gap-2 border-t border-border pt-4 text-sm">
-              {price === undefined ? (
-                <>
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-5/6" />
-                  <Skeleton className="h-4 w-2/3" />
-                </>
-              ) : (
-                <>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-muted-foreground">Plan price</span>
-                    <span className="tabular-nums">
-                      {formatRupees(price.plan_inr)}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-muted-foreground">
-                      Payment gateway charges
-                    </span>
-                    <span className="tabular-nums">
-                      {formatRupees(price.fee_inr)}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-3 border-t border-dashed border-border pt-2 font-semibold">
-                    <span>You pay</span>
-                    <span className="tabular-nums">
-                      {formatRupees(price.total_inr)}
-                    </span>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {status && !status.payments_open ? (
-              <Callout tone="info" className="mt-5">
-                Payments open soon. Write to{" "}
-                <a href="mailto:admin@fiberarticle.com">admin@fiberarticle.com</a>{" "}
-                and we will set up your access.
-              </Callout>
-            ) : (
-              <Button
-                size="lg"
-                className="mt-5 w-full"
-                disabled={!status || busy}
-                loading={busy}
-                onClick={start}
-              >
-                {phase === "confirming"
-                  ? "Confirming your payment"
-                  : phase === "starting"
-                    ? "Opening the checkout"
-                    : price?.total_inr
-                      ? `Pay ${formatRupees(price.total_inr)}`
-                      : "Continue to payment"}
-              </Button>
-            )}
-
-            {error && (
-              <Callout tone="error" className="mt-3">
-                {error}
-              </Callout>
-            )}
-
-            <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-              Pay by UPI, card, netbanking or wallet through Razorpay. By paying
-              you agree to the{" "}
-              <a
-                href={TERMS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-primary hover:underline"
-              >
-                Terms
-              </a>{" "}
-              and the{" "}
-              <a
-                href={REFUND_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-primary hover:underline"
-              >
-                Refund policy
-              </a>
-              .
-            </p>
+        <div className="fa-pricing">
+          <div className="fa-plans">
+            <PlanCard
+              tone="blue"
+              icon={RefreshCw}
+              label="Full access"
+              accent="every agent included"
+              title="Subscribe"
+              periods={
+                <div className="fa-plan-periods" role="group" aria-label="Billing period">
+                  {(["monthly", "yearly"] as const).map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className="fa-plan-period"
+                      aria-pressed={period === id}
+                      disabled={busy}
+                      onClick={() => setPeriod(id)}
+                    >
+                      {id === "monthly" ? "Monthly" : "Yearly"}
+                      {id === "yearly" && monthly && yearly ? (
+                        <span className="fa-plan-save">
+                          Save {yearlySaving(monthly, yearly)}%
+                        </span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+              }
+              rupees={planPrice}
+              caption={period === "monthly" ? "a month" : "a year"}
+              note={
+                period === "yearly" && yearly
+                  ? `About ${formatRupees(yearly / 12)} a month, paid once a year`
+                  : "Renews every month. Pay by UPI or card"
+              }
+              lead={[`${status?.runs_per_month ?? 30} research tasks`, "a month."]}
+              action={
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="fa-plan-cta"
+                  disabled={!status?.payments_open || busy}
+                  loading={busy && buying === period}
+                  onClick={() => buy(period)}
+                >
+                  Subscribe
+                </Button>
+              }
+            />
+            <PlanCard
+              tone="brown"
+              icon={InfinityIcon}
+              label="Pay once"
+              accent="yours forever"
+              title="Pay once, use it forever"
+              rupees={price?.plan_inr}
+              caption="one-time"
+              note={
+                price
+                  ? `Plus ${formatRupees(price.fee_inr)} gateway charges: ${formatRupees(price.total_inr)} in all`
+                  : "Gateway charges are added at checkout"
+              }
+              lead={["Unlimited research tasks.", "Pay once, nothing renews."]}
+              action={
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="fa-plan-cta"
+                  disabled={!status?.payments_open || busy}
+                  loading={busy && buying === "lifetime"}
+                  onClick={() => buy("lifetime")}
+                >
+                  Buy lifetime access
+                </Button>
+              }
+            />
           </div>
         </div>
+
+        {phase === "confirming" && (
+          <p role="status" className="text-center text-sm font-medium">
+            Confirming your payment
+          </p>
+        )}
+
+        <p className="text-center text-xs leading-relaxed text-muted-foreground">
+          Paid through Razorpay. Plans renew by UPI Autopay or card; lifetime
+          access also takes netbanking and wallets. By paying you agree to the{" "}
+          <a
+            href={TERMS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary hover:underline"
+          >
+            Terms
+          </a>{" "}
+          and the{" "}
+          <a
+            href={REFUND_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary hover:underline"
+          >
+            Refund policy
+          </a>
+          .
+        </p>
 
         <p className="text-center text-xs text-muted-foreground">
           Want us to do the research and manuscript preparation for you

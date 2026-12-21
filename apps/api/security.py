@@ -113,7 +113,7 @@ async def get_paid_user_id(request: Request) -> str:
     """
     Gate for every feature route: the caller must have full access.
 
-    Full access comes from the one-time payment or from an admin grant, and
+    Full access comes from a payment, a subscription or an admin grant, and
     lives in "user".access. It is read from the database, not the token, so an
     unlock applies the moment the payment is recorded and a removal applies
     at once too. Admins always pass.

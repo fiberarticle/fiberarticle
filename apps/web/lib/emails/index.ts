@@ -15,6 +15,7 @@ export { passwordChangedEmail } from "./password-changed";
 export { pricingQuotationEmail } from "./pricing";
 export { researchPricingCardEmail } from "./pricing-card";
 export { fullAccessEmail } from "./full-access";
+export { planEmail } from "./plan";
 export type {
   FullAccessReceipt,
   FullAccessSubscription,
