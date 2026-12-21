@@ -2,7 +2,7 @@
 
 <img src=".github/assets/readme/wordmark.png" width="294" alt="Fiberarticle">
 
-<img src=".github/assets/readme/tagline.png" width="820" alt="An Agentic AI that researches, performs literature reviews, and writes publication-ready manuscripts.">
+<img src=".github/assets/readme/tagline.png" width="820" alt="AI Agents that research, perform literature reviews, and write publication-ready manuscripts.">
 
 [Try Fiberarticle](https://app.fiberarticle.com) &nbsp;|&nbsp; [Website](https://fiberarticle.com) &nbsp;|&nbsp; [Pricing](https://fiberarticle.com/pricing/) &nbsp;|&nbsp; [Blogs](https://fiberarticle.com/blogs/)
 
