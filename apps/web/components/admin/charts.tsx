@@ -119,7 +119,9 @@ export function DayColumns({
   const empty = data.length === 0 || total === 0;
 
   // Label every third day, and always the last one, so today is never unnamed.
-  const showLabel = (i: number) => i === data.length - 1 || i % 3 === 0;
+  // A label right beside the last one would run into it on a phone.
+  const last = data.length - 1;
+  const showLabel = (i: number) => i === last || (i % 3 === 0 && last - i > 1);
 
   return (
     <ChartCard
@@ -168,7 +170,7 @@ export function DayColumns({
         {data.map((d, i) => (
           <span
             key={`${id}-x-${i}`}
-            className="flex-1 truncate text-center text-[10px] text-muted-foreground"
+            className="flex min-w-0 flex-1 justify-center whitespace-nowrap text-[10px] text-muted-foreground"
           >
             {showLabel(i) ? d.label : ""}
           </span>

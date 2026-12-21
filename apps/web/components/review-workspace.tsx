@@ -484,7 +484,7 @@ export function ReviewWorkspace({
 
       {/* ------------------------------------------------------ overview */}
       <TabsContent value="overview" className="flex flex-col gap-4">
-        <Card className="flex flex-wrap divide-x divide-border">
+        <Card className="grid grid-cols-2 divide-border max-sm:[&>*:nth-child(even)]:border-l max-sm:[&>*:nth-child(n+3)]:border-t sm:flex sm:flex-wrap sm:divide-x">
           <Stat value={String(stats.papers)} label="Papers reviewed" />
           <Stat
             value={`${stats.fullText}/${stats.papers}`}
@@ -651,7 +651,7 @@ export function ReviewWorkspace({
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1 rounded-xl bg-muted p-1">
+          <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-muted p-1">
             {SORTS.map((option) => (
               <button
                 key={option.key}

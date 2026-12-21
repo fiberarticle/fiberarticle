@@ -520,6 +520,16 @@ body.radix-themes {
     padding: 40px 28px;
     min-height: 0;
   }
+  /* The extension writes the A4 side margins inline; on a phone they would
+     leave room for two words a line. */
+  .fa-page.fa-paged .rm-with-pagination {
+    --rm-margin-left: 20px !important;
+    --rm-margin-right: 20px !important;
+  }
+  /* Justified text opens wide gaps in a column this narrow. */
+  .fa-page.fa-paged .fa-prose p {
+    text-align: start;
+  }
 }
 .fa-page .fa-prose {
   font-size: inherit;

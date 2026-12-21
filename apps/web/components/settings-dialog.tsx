@@ -685,8 +685,8 @@ function AccountPanel({
 
       <div className="flex flex-col gap-2">
         <span className="text-sm font-medium">Email</span>
-        <div className="flex items-center gap-2">
-          <span className="text-sm">{userEmail}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 break-all text-sm">{userEmail}</span>
           {emailVerified ? (
             <Badge variant="success">
               <BadgeCheck /> verified
@@ -843,6 +843,12 @@ export function SettingsDialog({
     if (isTab(param)) setTab(param);
   }, [param]);
 
+  // On phones the tabs are a strip wider than the screen: bring the open one
+  // into view.
+  const showTab = React.useCallback((node: HTMLButtonElement | null) => {
+    node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
+
   function onOpenChange(next: boolean) {
     if (!next) {
       // Strip the param so the dialog closes and the URL is clean again.
@@ -875,6 +881,7 @@ export function SettingsDialog({
               return (
                 <button
                   key={t.id}
+                  ref={active ? showTab : undefined}
                   type="button"
                   onClick={() => setTab(t.id)}
                   className={cn(

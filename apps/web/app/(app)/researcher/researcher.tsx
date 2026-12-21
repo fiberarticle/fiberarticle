@@ -130,7 +130,7 @@ export function Researcher() {
           <button
             type="button"
             onClick={() => setShowFilters((v) => !v)}
-            className="flex w-fit cursor-pointer items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="-my-2 flex w-fit cursor-pointer items-center gap-1.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <FunnelPlus className="size-4" />
             Filters

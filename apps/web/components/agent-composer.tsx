@@ -259,7 +259,7 @@ function AgentCard({
             <Icon />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-medium">
+            <span className="block text-sm font-medium leading-tight">
               {agent.label}
             </span>
             <span className="block truncate text-[11px] text-muted-foreground">

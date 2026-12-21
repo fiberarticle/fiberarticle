@@ -2146,7 +2146,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
               <ArrowLeft /> Articles
             </Button>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {generating ? (
               <>
                 <TextShimmer className="text-xs">
@@ -2169,7 +2169,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
               </>
             ) : (
               <>
-                <span className="text-xs text-muted-foreground">
+                <span className="whitespace-nowrap text-xs text-muted-foreground">
                   {totalWords.toLocaleString()} words
                 </span>
                 {saved && !dirty && (
