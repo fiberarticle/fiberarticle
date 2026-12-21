@@ -82,12 +82,212 @@ function renderInline(text: string): React.ReactNode[] {
   });
 }
 
+type CellAlign = "left" | "center" | "right";
+
+type MessagePart =
+  | { type: "text"; text: string }
+  | { type: "code"; language: string; code: string }
+  | { type: "table"; header: string[]; align: CellAlign[]; rows: string[][] };
+
+/** The cells of one table row. An escaped pipe (\|) belongs to its cell. */
+function tableCells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/\\\|/g, "\u0000")
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.replace(/\u0000/g, "|").trim());
+}
+
+/** Splits a reply into code blocks, tables, and the text between them. Both
+ * are found line by line, since code may hold blank lines and a table often
+ * follows its sentence without one. */
+function splitMessage(content: string): MessagePart[] {
+  const lines = content.replace(/\r\n/g, "\n").split("\n");
+  const parts: MessagePart[] = [];
+  let text: string[] = [];
+  const flushText = () => {
+    if (text.some((l) => l.trim())) {
+      parts.push({ type: "text", text: text.join("\n") });
+    }
+    text = [];
+  };
+
+  let i = 0;
+  while (i < lines.length) {
+    const fence = /^(\s*)(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/.exec(lines[i]);
+    if (fence) {
+      flushText();
+      const [, indent, marks, language] = fence;
+      const code: string[] = [];
+      i += 1;
+      // A block that never closes (a stopped reply) runs to the end.
+      while (i < lines.length) {
+        const line = lines[i].trim();
+        if (line.length >= marks.length && !line.split(marks[0]).join("")) break;
+        code.push(
+          lines[i].startsWith(indent) ? lines[i].slice(indent.length) : lines[i]
+        );
+        i += 1;
+      }
+      i += 1;
+      parts.push({ type: "code", language, code: code.join("\n") });
+      continue;
+    }
+
+    const rule = lines[i + 1];
+    if (
+      lines[i].includes("|") &&
+      rule?.includes("|") &&
+      tableCells(rule).every((cell) => /^:?-+:?$/.test(cell)) &&
+      tableCells(rule).length === tableCells(lines[i]).length
+    ) {
+      flushText();
+      const header = tableCells(lines[i]);
+      const align = tableCells(rule).map((cell): CellAlign =>
+        cell.endsWith(":") ? (cell.startsWith(":") ? "center" : "right") : "left"
+      );
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|")) {
+        rows.push(tableCells(lines[i]));
+        i += 1;
+      }
+      parts.push({ type: "table", header, align, rows });
+      continue;
+    }
+
+    text.push(lines[i]);
+    i += 1;
+  }
+  flushText();
+  return parts;
+}
+
+/** Code as written, with its language and a copy button. Long lines scroll
+ * inside the block, never the page. */
+function CodeBlock({ language, code }: { language: string; code: string }) {
+  const [copied, setCopied] = React.useState(false);
+
+  async function onCopy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard access refused: the code can still be selected by hand.
+    }
+  }
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-muted/50">
+      <div className="flex items-center justify-between border-b border-border px-3 py-0.5 text-xs text-muted-foreground">
+        <span>{language || "code"}</span>
+        <button
+          type="button"
+          aria-label="Copy code"
+          onClick={onCopy}
+          className="-mr-1.5 flex cursor-pointer items-center gap-1.5 px-1.5 py-1.5 transition-colors hover:text-foreground"
+        >
+          {copied ? (
+            <Check className="size-3 text-success" />
+          ) : (
+            <Copy className="size-3" />
+          )}
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[13px] leading-6">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+/** A table that scrolls sideways on its own when the columns do not fit. */
+function MessageTable({
+  header,
+  align,
+  rows,
+}: {
+  header: string[];
+  align: CellAlign[];
+  rows: string[][];
+}) {
+  // Models write line breaks inside a cell as <br>.
+  const cell = (text: string) =>
+    text.split(/<br\s*\/?>/i).map((line, i) => (
+      <React.Fragment key={i}>
+        {i > 0 && <br />}
+        {renderInline(line)}
+      </React.Fragment>
+    ));
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border">
+      <table className="w-full text-[13px] leading-5">
+        <thead className="bg-muted/60">
+          <tr>
+            {header.map((text, c) => (
+              <th
+                key={c}
+                className="whitespace-nowrap px-3 py-2 font-semibold"
+                style={{ textAlign: align[c] }}
+              >
+                {cell(text)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((cells, r) => (
+            <tr key={r} className="border-t border-border align-top">
+              {header.map((_, c) => (
+                <td
+                  key={c}
+                  className="min-w-28 px-3 py-2"
+                  style={{ textAlign: align[c] }}
+                >
+                  {cell(cells[c] ?? "")}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Lightweight markdown for assistant replies: paragraphs, bullet and
- * numbered lists, and inline marks. No raw ** ever reaches the screen. */
+ * numbered lists, tables, code blocks, and inline marks. No raw ** ever
+ * reaches the screen. */
 function MessageText({ content }: { content: string }) {
-  const blocks = content.split(/\n{2,}/);
   return (
     <div className="flex flex-col gap-2.5 text-sm leading-6">
+      {splitMessage(content).map((part, i) =>
+        part.type === "code" ? (
+          <CodeBlock key={i} language={part.language} code={part.code} />
+        ) : part.type === "table" ? (
+          <MessageTable
+            key={i}
+            header={part.header}
+            align={part.align}
+            rows={part.rows}
+          />
+        ) : (
+          <TextBlocks key={i} text={part.text} />
+        )
+      )}
+    </div>
+  );
+}
+
+/** Paragraphs and lists, split at blank lines. */
+function TextBlocks({ text }: { text: string }) {
+  const blocks = text.split(/\n{2,}/);
+  return (
+    <>
       {blocks.map((block, bi) => {
         const lines = block.split("\n").filter((l) => l.trim() !== "");
         if (lines.length === 0) return null;
@@ -124,7 +324,7 @@ function MessageText({ content }: { content: string }) {
           </p>
         );
       })}
-    </div>
+    </>
   );
 }
 
