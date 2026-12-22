@@ -1,0 +1,8 @@
+# Only for scripts/build_journal_index.py, never needed on the server.
+aiohttp==3.14.5
+fsspec==2026.9.0
+numpy==2.5.5
+openpyxl==3.1.5
+pyarrow==27.0.0
+requests==2.34.2
+scipy==1.18.1

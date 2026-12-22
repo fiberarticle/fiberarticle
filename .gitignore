@@ -34,3 +34,7 @@ build/
 
 # Citation styles fetched at runtime (bundled styles are committed)
 apps/api/csl/cache/
+
+# The journal finder's index holds data from Scopus and SCImago that is not
+# ours to publish. Built by apps/api/scripts/build_journal_index.py.
+apps/api/data/

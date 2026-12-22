@@ -1,0 +1,116 @@
+# Builds the index behind the free journal finder from the newest official
+# lists and puts it on the server. The API picks it up by itself, with no
+# restart. Open Actions, pick "Update journal index" and press Run workflow,
+# once a month or so: the Scopus list and SCImago change slowly.
+#
+# This repository is public and the lists are not ours to republish. So the
+# index goes straight to the server: never add a cache or an artifact step
+# here, anyone could download those.
+name: Update journal index
+
+on:
+  workflow_dispatch:
+    inputs:
+      scopus_url:
+        description: "Link of the Scopus source title list (xlsx). Leave empty to find it automatically."
+        required: false
+        default: ""
+
+concurrency:
+  group: journal-index
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VM_HOST: "140.245.198.50"
+  REMOTE: /opt/fiberarticle/apps/api/data/journals
+
+jobs:
+  index:
+    name: Build, check and upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: pip install -q -r apps/api/scripts/journal-index-requirements.txt
+
+      - name: Build
+        working-directory: apps/api
+        env:
+          SCOPUS_URL: ${{ inputs.scopus_url }}
+        run: |
+          python -u scripts/build_journal_index.py \
+            --out "$RUNNER_TEMP/journals" --work "$RUNNER_TEMP/journal-build" \
+            ${SCOPUS_URL:+--scopus-url "$SCOPUS_URL"}
+
+      # Stops here, with the old index still live, if matching got worse.
+      - name: Check on unseen papers
+        working-directory: apps/api
+        run: |
+          python -u scripts/score_journal_index.py \
+            --index "$RUNNER_TEMP/journals" --work "$RUNNER_TEMP/journal-build" --at-least 0.30
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      # The new folder is complete before `current` names it, so the finder
+      # never sees half an index. The one before it is kept to go back to.
+      - name: Upload and go live
+        run: |
+          name=$(cat "$RUNNER_TEMP/journals/current")
+          tar -cf index.tar -C "$RUNNER_TEMP/journals" "$name"
+          ssh -i ~/.ssh/deploy_key ubuntu@"$VM_HOST" "
+            set -e
+            mkdir -p '$REMOTE'
+            free=\$(df --output=avail -m '$REMOTE' | tail -1)
+            need=\$(( $(stat -c %s index.tar) / 1048576 * 2 + 300 ))
+            if [ \"\$free\" -lt \"\$need\" ]; then
+              echo \"Only \$free MB free on the server, \$need MB needed\"; exit 1
+            fi
+          "
+          scp -i ~/.ssh/deploy_key index.tar ubuntu@"$VM_HOST":/tmp/journal-index.tar
+          ssh -i ~/.ssh/deploy_key ubuntu@"$VM_HOST" "
+            set -e
+            cd '$REMOTE'
+            tar -xf /tmp/journal-index.tar
+            rm /tmp/journal-index.tar
+            old=\$(cat current 2>/dev/null || true)
+            printf '%s' '$name' > current.new
+            mv current.new current
+            for folder in 20*; do
+              case \"\$folder\" in '$name'|\"\$old\") ;; *) rm -rf -- \"\$folder\" ;; esac
+            done
+            ls
+          "
+
+      # The API looks for a new index every 20 seconds. Until its code is
+      # deployed for the first time, there is nothing to answer yet.
+      - name: Check the finder answers
+        run: |
+          sleep 25
+          ssh -i ~/.ssh/deploy_key ubuntu@"$VM_HOST" '
+            code=$(curl -s -o /tmp/finder-meta.json -w "%{http_code}" http://127.0.0.1:5000/v1/journals/meta || true)
+            if [ "$code" = "404" ]; then
+              echo "Index is in place. Deploy the API next."
+            elif [ "$code" = "200" ]; then
+              cat /tmp/finder-meta.json | head -c 400
+            else
+              echo "The finder answered $code"; exit 1
+            fi
+          '

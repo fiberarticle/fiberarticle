@@ -12,6 +12,7 @@ import telemetry
 from config import get_settings
 from db import close_pool, open_pool
 from db import execute
+from journals.public import PublicFinder
 from rag.embeddings import _get_model
 from routers import (
     admin,
@@ -20,6 +21,7 @@ from routers import (
     citations,
     documents,
     extractions,
+    journals,
     marketplace,
     me,
     papers,
@@ -129,6 +131,10 @@ if telemetry.client() is not None:
 
     app.add_middleware(PosthogASGIMiddleware, client=telemetry.client())
 
+# Added last, so it runs first: the free journal finder is open to the public
+# website, everything else keeps the rules above.
+app.add_middleware(PublicFinder, origins=get_settings().finder_origins_list)
+
 app.include_router(me.router)
 app.include_router(admin.router)
 app.include_router(billing.router)
@@ -139,6 +145,7 @@ app.include_router(documents.router)
 app.include_router(chats.router)
 app.include_router(extractions.router)
 app.include_router(citations.router)
+app.include_router(journals.router)
 
 
 @app.get("/health")
