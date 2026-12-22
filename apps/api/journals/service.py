@@ -14,7 +14,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from journals.index import CORE_RANKS, FEES, QUARTILES, Index, Query, live_folder, readable
-from journals.text import words
+from journals.text import fold, words
 from journals.venues import SUBJECTS, show_issn
 
 logger = logging.getLogger("fiberarticle.journals")
@@ -167,8 +167,9 @@ class Finder:
             order, total = kept, len(kept)
         chosen = [int(n) for n in order[:SHOWN]]
 
-        text = f"{request.title} {request.text}"
         reasons = index.reasons(query, chosen) if chosen else {}
+        folded = fold(f"{request.title} {request.text}")
+        shown = {t: readable(t, folded) for topics in reasons.values() for t in topics}
         results = []
         for n in chosen:
             near = papers.get(n)
@@ -181,7 +182,7 @@ class Finder:
                     **self._show(venue),
                     "fit": round(share, 3),
                     "fit_label": "close" if share >= CLOSE else "good" if share >= GOOD else "possible",
-                    "topics": [readable(t, text) for t in reasons.get(n, [])],
+                    "topics": [shown[t] for t in reasons.get(n, [])],
                     "papers": near,
                 }
             )

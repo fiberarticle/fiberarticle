@@ -20,7 +20,7 @@ from journals.index import Index, Query, live_folder, make_live, readable, slot,
 from journals.limits import RateLimit
 from journals.public import MAX_BODY, PublicFinder
 from journals.service import Filters, Finder, MatchRequest, TooLittleText
-from journals.text import norm_issn, terms
+from journals.text import fold, norm_issn, spellings, terms, words
 from routers import journals as routes
 
 CONCRETE = "compressive strength of fly ash concrete with recycled aggregate under curing"
@@ -144,6 +144,17 @@ def test_example_papers_are_close_ones(home):
     assert results[2]["papers"] == []
 
 
+def test_similar_papers_are_found_in_any_spelling():
+    for title in (
+        "Studies of Processes, Buses and Mammographies",
+        "Étude des matrices",
+        "Fly-ash concretes (COVID-19)",
+    ):
+        plain = {w for w in words(title) if w}
+        written = set(index._PIECE.findall(fold(title)))
+        assert all(written & set(spellings(word)) for word in plain)
+
+
 def test_too_little_text(home):
     for text in ("", "hello", "the of and", "zzz qqq www vvv"):
         with pytest.raises(TooLittleText):
@@ -168,7 +179,7 @@ def test_a_bad_pointer_cannot_leave_the_folder(home):
 def test_reasons_use_the_users_words(home):
     query = Query("", "Recycled aggregates in concretes")
     assert Index(home / "one").reasons(query, [0])[0][0] == "recycled aggregate"
-    assert readable("recycled aggregate", "Recycled aggregates in concretes") == "recycled aggregates"
+    assert readable("recycled aggregate", fold("Recycled aggregates in concretes")) == "recycled aggregates"
 
 
 # ------------------------------------------------------------------- the API
@@ -341,9 +352,12 @@ def test_topics_are_whole_phrases():
     gain = {"neural resource": 6.0, "resource machine": 7.0, "machine translation": 9.0, "translation": 5.0}
     assert index._whole("machine translation", gain, query.phrases) == "neural resource machine translation"
     assert index._whole("indian language", {"indian language": 4.0}, query.phrases) == "indian language"
-    assert readable("resource machine", "A low-resource machine translation system") == "low-resource machine"
-    assert readable("adr reporting", "Drug reactions (ADRs) reporting, and why ADR reporting is low") == "adr reporting"
-    assert readable("memory", "Partition memories in Urdu") == "memories"
+    assert readable("resource machine", fold("A low-resource machine translation system")) == "low-resource machine"
+    assert (
+        readable("adr reporting", fold("Drug reactions (ADRs) reporting, and why ADR reporting is low"))
+        == "adr reporting"
+    )
+    assert readable("memory", fold("Partition memories in Urdu")) == "memories"
 
 
 def test_fees():

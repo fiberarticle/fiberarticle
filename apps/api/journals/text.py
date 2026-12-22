@@ -42,8 +42,12 @@ def _singular(word: str) -> str:
 
 
 def fold(text: str) -> str:
+    if text and text.isascii():  # most titles, and there is nothing to fold
+        return text.lower()
     text = unicodedata.normalize("NFKD", text or "")
-    return "".join(c for c in text if not unicodedata.combining(c)).lower()
+    if not text.isascii():
+        text = "".join(c for c in text if c.isascii() or not unicodedata.combining(c))
+    return text.lower()
 
 
 def words(text: str) -> list[str]:
@@ -58,9 +62,17 @@ def words(text: str) -> list[str]:
     return found
 
 
+def spellings(word: str) -> tuple[str, ...]:
+    """Every way a word can be written that `words` turns into this one."""
+    return (word, f"{word}s", f"{word}es", f"{word[:-1]}ies")
+
+
 def terms(text: str) -> list[str]:
     """Single words, plus pairs of neighbours ("deep learning")."""
-    tokens = words(text)
+    return with_pairs(words(text))
+
+
+def with_pairs(tokens: list[str]) -> list[str]:
     out = [t for t in tokens if t]
     out.extend(f"{a} {b}" for a, b in zip(tokens, tokens[1:]) if a and b)
     return out

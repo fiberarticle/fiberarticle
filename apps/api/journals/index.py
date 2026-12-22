@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from journals.text import fold, terms, words
+from journals.text import fold, spellings, terms, with_pairs, words
 
 FORMAT = 1
 SLOTS = 1 << 24
@@ -150,6 +150,7 @@ _NOT_TOPICS = frozenset(
 )
 
 
+_PIECE = re.compile(r"[^\W_]+")
 _BREAK = re.compile(r"[^\w\s'\u2019/&-]+")
 
 
@@ -264,19 +265,21 @@ class Index:
         """This venue's own recent papers closest to the query. Empty when
         none is really close: a weak example is worse than none."""
         idf = self._query_idf(query)
-        single = [re.escape(t) for t in idf if " " not in t]
+        single = {t for t in idf if " " not in t}
         if len(single) < 2:
             return []
-        # Reading a title word by word is slow, so most are ruled out first.
-        hint = re.compile("|".join(sorted(single, key=len, reverse=True)))
+        # Reading a title word by word is slow, so most are ruled out first by
+        # looking for the query's words in it, in any spelling.
+        spelt = {s for t in single for s in spellings(t)}
         found = []
         for title, year, doi in self._read("papers", number):
-            if year < since or len(set(hint.findall(title.lower()))) < 2:
+            if year < since or len(spelt.intersection(_PIECE.findall(fold(title)))) < 2:
                 continue
-            shared = {t for t in terms(title) if t in idf}
-            if sum(1 for t in shared if " " not in t) < 2:
+            tokens = words(title)
+            shared = idf.keys() & with_pairs(tokens)
+            if len(single & shared) < 2:
                 continue
-            length = max(4, sum(1 for w in words(title) if w))
+            length = max(4, sum(1 for w in tokens if w))
             closeness = sum(idf[t] for t in shared) / length**0.5
             if closeness >= SIMILAR:
                 found.append((closeness, year, title, doi))
@@ -310,9 +313,9 @@ def _whole(pair: str, gain: dict[str, float], phrases: set[str]) -> str:
     return best
 
 
-def readable(term: str, text: str) -> str:
+def readable(term: str, folded: str) -> str:
     """Terms are folded to plain singular words. Show them the way the user
-    wrote them, when the text has them in the same order."""
+    wrote them, when the folded text has them in the same order."""
 
     def loose(word: str) -> str:
         if word.endswith("y"):
@@ -323,5 +326,5 @@ def readable(term: str, text: str) -> str:
     # translation" reads wrong without it.
     gap = r"[\s'\u2019/&-]+"
     phrase = gap.join(map(loose, term.split()))
-    match = re.search(rf"\b(?:(?:low|high|large){gap})?{phrase}\b", fold(text))
+    match = re.search(rf"\b(?:(?:low|high|large){gap})?{phrase}\b", folded)
     return re.sub(r"\s+", " ", match.group()) if match else term
