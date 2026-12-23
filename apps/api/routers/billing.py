@@ -318,7 +318,10 @@ async def subscribe(
         raise HTTPException(status_code=409, detail="Admin accounts already have full access.")
     billing.forget_access(user_id)
     _, covered = await billing.standing(user_id)
-    if covered:
+    # A monthly subscriber may move to the yearly plan. The monthly one keeps
+    # running until the yearly one is paid (subscriptions.record_charge).
+    moving = body.plan == "yearly" and await billing.finder_standing(user_id) == "monthly"
+    if covered and not moving:
         raise HTTPException(
             status_code=409,
             detail=(
@@ -326,14 +329,15 @@ async def subscribe(
                 "when the time you have paid for ends."
             ),
         )
-    if await billing.access_of(user_id) == "full":
+    if not moving and await billing.access_of(user_id) == "full":
         raise HTTPException(status_code=409, detail="This account already has full access.")
     await _limit_checkouts(user_id)
 
     user = await fetch_one('SELECT name, email FROM "user" WHERE id = %s', user_id)
     email = (user or {}).get("email") or claims.get("email") or ""
     # An older plan whose renewal failed must not wake up beside the new one.
-    await subscriptions.replace_lapsed(user_id)
+    if not moving:
+        await subscriptions.replace_lapsed(user_id)
     sub = await subscriptions.create(user_id, email, body.plan)
     return SubscribeOut(
         key_id=get_settings().razorpay_key_id,

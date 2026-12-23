@@ -54,8 +54,9 @@ export function LockGate({
   // ?buy=yearly: they pressed Subscribe on the pricing page. The unlock page
   // is up from the start and opens the checkout for that plan. Read once, so
   // it survives the address being tidied up.
-  const buyParam = useSearchParams().get("buy");
-  const [buy] = React.useState(buyParam);
+  const params = useSearchParams();
+  const [buy] = React.useState(params.get("buy"));
+  const [fromFinder] = React.useState(params.get("from") === "finder");
   const [unlockOpen, setUnlockOpen] = React.useState(buy !== null);
 
   // A new page starts without the unlock page on top of it.
@@ -83,6 +84,7 @@ export function LockGate({
         <Paywall
           userName={userName}
           buyNow={productFrom(buy)}
+          fromFinder={fromFinder}
           onBack={preview ? () => setUnlockOpen(false) : undefined}
         />
       )}

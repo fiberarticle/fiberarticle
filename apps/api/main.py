@@ -131,7 +131,7 @@ if telemetry.client() is not None:
 
     app.add_middleware(PosthogASGIMiddleware, client=telemetry.client())
 
-# Added last, so it runs first: the free journal finder is open to the public
+# Added last, so it runs first: the journal finder answers the public
 # website, everything else keeps the rules above.
 app.add_middleware(PublicFinder, origins=get_settings().finder_origins_list)
 

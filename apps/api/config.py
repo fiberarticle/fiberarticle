@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     # MARKETPLACE_CLIENT_ID here. Never add anything in production.
     marketplace_webhook_extra_app_ids: str = ""
 
-    # The free journal finder (routers/journals.py). The folder is filled by
+    # The journal finder (routers/journals.py). The folder is filled by
     # scripts/build_journal_index.py and never committed; a relative path
     # starts at apps/api. The origins are the public pages allowed to call it.
     journal_index_dir: str = "data/journals"

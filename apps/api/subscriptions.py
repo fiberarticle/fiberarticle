@@ -239,15 +239,18 @@ async def record_charge(
             # Two checkouts paid in two tabs, or a subscription paid for on an
             # account that already has lifetime access. The money was taken,
             # so it is recorded and flagged for a refund, and this
-            # subscription is stopped before it bills again.
+            # subscription is stopped before it bills again. A monthly plan
+            # does not count against a yearly one: that is someone moving up,
+            # and it is the monthly plan that stops.
             cur = await conn.execute(
                 """
                 SELECT 1 FROM subscriptions
                  WHERE user_id = %s AND id <> %s AND status = 'active'
                    AND period_end > now()
+                   AND NOT (plan = 'monthly' AND %s = 'yearly')
                  LIMIT 1
                 """,
-                (user_id, row["id"]),
+                (user_id, row["id"], row["plan"]),
             )
             doubled = await cur.fetchone() is not None
             covered = doubled or await billing.entitled_for_good(conn, user_id)
@@ -311,8 +314,19 @@ async def record_charge(
                 'UPDATE "user" SET access = %s, "updatedAt" = now() WHERE id = %s',
                 ("full", user_id),
             )
+            replaced = 0
+            if row["plan"] == "yearly" and not unwanted:
+                cur = await conn.execute(
+                    """
+                    UPDATE subscriptions SET cancel_wanted = true, updated_at = now()
+                     WHERE user_id = %s AND plan = 'monthly' AND NOT cancel_wanted
+                       AND status = ANY(%s)
+                    """,
+                    (user_id, list(BILLING_STATUSES)),
+                )
+                replaced = cur.rowcount
     billing.forget_access(user_id)
-    if unwanted:
+    if unwanted or replaced:
         stop_unwanted_later()
     if note is None and owner is not None:
         billing._send_access_email_later(str(ledger["id"]))

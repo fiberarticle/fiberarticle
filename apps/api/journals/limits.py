@@ -1,4 +1,4 @@
-"""Keeping a free, open endpoint usable: a cap per visitor and nothing that
+"""Keeping an endpoint the public website calls usable: a cap per visitor and nothing that
 identifies them kept longer than an hour."""
 
 import hashlib

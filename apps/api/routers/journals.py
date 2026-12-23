@@ -1,5 +1,6 @@
-"""The free journal and conference finder. The only routes open to everyone:
-no login, no payment, no database, no AI provider.
+"""The journal and conference finder on the public website. It comes with the
+yearly plan only: anyone may open the page, but a search needs the pass the web
+app gives a signed-in visitor, and a yearly plan running on that account.
 
 The text people send may be an unpublished paper. It is matched in memory and
 dropped: it is never stored, never logged and never sent to anyone else.
@@ -10,11 +11,13 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+import billing
 from config import get_settings
 from journals.limits import RateLimit, visitor
 from journals.service import Finder, IndexMissing, MatchRequest, TooLittleText
+from security import get_finder_claims
 
 logger = logging.getLogger("fiberarticle.journals")
 
@@ -47,13 +50,35 @@ async def _answer(work, *args) -> dict:
         raise HTTPException(500, "Something went wrong on our side. Try again.") from None
 
 
+async def _standing(request: Request) -> str:
+    """See billing.finder_standing. Admins always pass, as everywhere."""
+    try:
+        claims = await get_finder_claims(request)
+    except HTTPException:
+        raise HTTPException(401, "Refresh this page and sign in to use the journal finder.") from None
+    return "open" if claims.get("role") == "admin" else await billing.finder_standing(claims["sub"])
+
+
+async def _yearly_only(standing: str = Depends(_standing)) -> None:
+    if standing != "open":
+        raise HTTPException(402, "The journal finder comes with the yearly plan.")
+
+
+@router.get("/access")
+async def access(response: Response, standing: str = Depends(_standing)) -> dict:
+    """Lets the page show the plan before anything is typed. It protects
+    nothing: /match checks again."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"standing": standing}
+
+
 @router.get("/meta")
 async def meta(response: Response) -> dict:
     response.headers["Cache-Control"] = "public, max-age=600"
     return await _answer(finder().meta)
 
 
-@router.post("/match")
+@router.post("/match", dependencies=[Depends(_yearly_only)])
 async def match(body: MatchRequest, request: Request, response: Response) -> dict:
     seconds = _limit.wait(visitor(request))
     if seconds:

@@ -14,6 +14,10 @@ export function hasFullAccess(user: {
   return user.role === "admin" || user.access === "full";
 }
 
+/** The journal finder on the website. It comes with the yearly plan only, so
+ * hasFullAccess says nothing about it; the API decides (billing.finder_standing). */
+export const FINDER_URL = "https://fiberarticle.com/journals-finder/";
+
 /** How much less a year costs than twelve months, in whole percent. */
 export function yearlySaving(monthly: number, yearly: number): number {
   return Math.round((1 - yearly / (monthly * 12)) * 100);

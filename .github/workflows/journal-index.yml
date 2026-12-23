@@ -1,4 +1,4 @@
-# Builds the index behind the free journal finder from the newest official
+# Builds the index behind the journal finder from the newest official
 # lists and puts it on the server. The API picks it up by itself, with no
 # restart. Open Actions, pick "Update journal index" and press Run workflow,
 # once a month or so: the Scopus list and SCImago change slowly.

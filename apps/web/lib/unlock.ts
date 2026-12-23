@@ -91,12 +91,13 @@ export type UnlockPhase = "idle" | "starting" | "open" | "confirming" | "done";
 const CONFIRM_POLL_MS = 3000;
 const CONFIRM_POLL_TRIES = 20;
 
-/** A subscriber buying lifetime access is already unlocked, so for that the
- * payment itself has to show up, not just an open account. */
+/** A subscriber buying lifetime access, or moving from monthly to yearly, is
+ * already unlocked, so for those the purchase itself has to show up, not just
+ * an open account. */
 function arrived(status: BillingStatus, product: Product): boolean {
-  return product === "lifetime"
-    ? status.via === "payment"
-    : status.access === "full";
+  if (product === "lifetime") return status.via === "payment";
+  if (product === "yearly" && status.subscription?.plan !== "yearly") return false;
+  return status.access === "full";
 }
 
 export function useUnlock(onUnlocked: (status: BillingStatus) => void) {

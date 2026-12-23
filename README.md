@@ -118,7 +118,7 @@ You can sign in with email and password, with Google, or with a Microsoft work, 
 
 ## Pricing
 
-Subscribe, or pay once and use it forever. Every plan opens every agent and feature.
+Subscribe, or pay once and use it forever. Every plan opens every agent and feature of the app. The Journal Finder on the website comes with the yearly plan only.
 
 - **Monthly:** ₹999 a month, with 30 research tasks a month.
 - **Yearly:** ₹4,799 a year, with 30 research tasks a month. That is 60% less than paying by the month.

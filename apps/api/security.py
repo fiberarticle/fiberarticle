@@ -34,7 +34,13 @@ def _invalidate_jwks_cache() -> None:
     _jwks_cache["fetched_at"] = 0.0
 
 
-async def verify_bearer_token(token: str) -> dict:
+# What the web app writes as the audience of the pass it gives the public
+# website (apps/web/app/api/finder-pass). It opens the journal finder only: no
+# other route accepts it, and the finder accepts nothing else.
+FINDER_AUDIENCE = "fiberarticle-journal-finder"
+
+
+async def verify_bearer_token(token: str, audience: str | None = None) -> dict:
     settings = get_settings()
     try:
         header = jwt.get_unverified_header(token)
@@ -65,7 +71,7 @@ async def verify_bearer_token(token: str) -> dict:
                 key=key,
                 algorithms=["EdDSA"],
                 issuer=settings.web_url,
-                audience=settings.web_url,
+                audience=audience or settings.web_url,
             )
             return payload
         except jwt.ExpiredSignatureError:
@@ -75,15 +81,26 @@ async def verify_bearer_token(token: str) -> dict:
     raise HTTPException(status_code=401, detail="Invalid token")
 
 
-async def get_current_claims(request: Request) -> dict:
-    """Every verified claim in the bearer token, not just the subject."""
+async def _claims(request: Request, audience: str | None = None) -> dict:
     authorization = request.headers.get("Authorization", "")
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing bearer token")
-    payload = await verify_bearer_token(authorization.removeprefix("Bearer ").strip())
+    payload = await verify_bearer_token(authorization.removeprefix("Bearer ").strip(), audience)
     if not payload.get("sub"):
         raise HTTPException(status_code=401, detail="Token has no subject")
     return payload
+
+
+# The audience is never an argument of these two: FastAPI would read it from
+# the address, and the caller could then choose it.
+async def get_current_claims(request: Request) -> dict:
+    """Every verified claim in the bearer token, not just the subject."""
+    return await _claims(request)
+
+
+async def get_finder_claims(request: Request) -> dict:
+    """The claims of a journal finder pass."""
+    return await _claims(request, FINDER_AUDIENCE)
 
 
 async def get_current_user_id(request: Request) -> str:

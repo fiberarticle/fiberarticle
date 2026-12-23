@@ -1,4 +1,4 @@
-"""The free journal and conference finder behind fiberarticle.com/journals-finder.
+"""The journal and conference finder behind fiberarticle.com/journals-finder.
 
 Self-contained on purpose: it needs no login, no database and no AI provider.
 Everything it knows comes from one index file, built by

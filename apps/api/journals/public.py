@@ -18,7 +18,7 @@ class PublicFinder:
             self._sized,
             allow_origins=origins,
             allow_methods=["GET", "POST"],
-            allow_headers=["Content-Type"],
+            allow_headers=["Content-Type", "Authorization"],
             expose_headers=["Retry-After"],
             max_age=86_400,
         )

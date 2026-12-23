@@ -9,6 +9,7 @@ import {
   Infinity as InfinityIcon,
   Info,
   RefreshCw,
+  X,
   type LucideIcon,
 } from "lucide-react";
 
@@ -17,7 +18,7 @@ import { FiberMark } from "@/components/wordmark";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatRupees, yearlySaving } from "@/lib/access";
+import { FINDER_URL, formatRupees, yearlySaving } from "@/lib/access";
 import { apiFetch, ApiError } from "@/lib/api";
 import { marketplaceLockReason } from "@/lib/marketplace";
 import type { BillingStatus, PlanId } from "@/lib/types";
@@ -87,6 +88,7 @@ function PlanCard({
   caption,
   note,
   lead,
+  finder,
   action,
 }: {
   tone: "blue" | "brown";
@@ -100,6 +102,8 @@ function PlanCard({
   note: string;
   /** The one line in which the plans differ: bold part, then the rest. */
   lead: [string, string];
+  /** Whether the plan opens the journal finder. Only the yearly one does. */
+  finder: boolean;
   action: React.ReactNode;
 }) {
   return (
@@ -193,6 +197,24 @@ function PlanCard({
                     </span>
                   </li>
                 ))}
+                <li className={cn("fa-plan-row", !finder && "fa-plan-row-out")}>
+                  {finder ? (
+                    <Check className="fa-plan-tick" aria-hidden="true" />
+                  ) : (
+                    <X className="fa-plan-tick" aria-hidden="true" />
+                  )}
+                  <span>
+                    <strong
+                      className="fa-plan-feature"
+                      style={finder ? { color: "#50c158" } : undefined}
+                    >
+                      Journal Finder:
+                    </strong>{" "}
+                    {finder
+                      ? "matches your paper with real journals and conferences."
+                      : "not included, it comes with the yearly plan only."}
+                  </span>
+                </li>
               </ul>
             </div>
           </div>
@@ -213,11 +235,15 @@ function PlanCard({
 export function Paywall({
   userName,
   buyNow = null,
+  fromFinder = false,
   onBack,
 }: {
   userName: string;
   /** Chosen on the pricing page: its checkout opens without another click. */
   buyNow?: Product | null;
+  /** They came from the journal finder on the website, and go back to it once
+   * the yearly plan is paid. */
+  fromFinder?: boolean;
   /** Set when the page was opened over the dashboard preview: shows a way
    * back to it. */
   onBack?: () => void;
@@ -249,10 +275,14 @@ export function Paywall({
     return () => clearInterval(interval);
   }, [loaded, load]);
 
-  const { start, phase, error, busy } = useUnlock(() => {
+  const { start, phase, error, busy } = useUnlock((paid) => {
     // The layout decides what to show from the session on the server, so a
     // refresh is what swaps this page for the one they came to.
-    setTimeout(() => router.refresh(), 1400);
+    const toFinder = fromFinder && paid.subscription?.plan === "yearly";
+    setTimeout(
+      () => (toFinder ? window.location.assign(FINDER_URL) : router.refresh()),
+      1400
+    );
   });
 
   // Someone who paid in another tab, or was given access by an admin, lands
@@ -339,7 +369,8 @@ export function Paywall({
           </h1>
           <p className="max-w-lg text-sm text-muted-foreground sm:text-base">
             Subscribe by the month or the year, or pay once and use it
-            forever. Every plan opens every feature.
+            forever. Every plan opens every feature of the app. The Journal
+            Finder on our website comes with the yearly plan only.
           </p>
         </div>
 
@@ -392,6 +423,7 @@ export function Paywall({
                   : "Renews every month. Pay by UPI or card"
               }
               lead={[`${status?.runs_per_month ?? 30} research tasks`, "a month."]}
+              finder={period === "yearly"}
               action={
                 <Button
                   variant="secondary"
@@ -419,6 +451,7 @@ export function Paywall({
                   : "Gateway charges are added at checkout"
               }
               lead={["Unlimited research tasks.", "Pay once, nothing renews."]}
+              finder={false}
               action={
                 <Button
                   variant="secondary"

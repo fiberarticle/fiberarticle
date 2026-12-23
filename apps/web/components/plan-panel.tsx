@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatRupees, yearlySaving } from "@/lib/access";
+import { FINDER_URL, formatRupees, yearlySaving } from "@/lib/access";
 import { apiFetch, ApiError } from "@/lib/api";
 import { AZURE_PORTAL_URL, marketplaceLockReason } from "@/lib/marketplace";
 import type { BillingStatus, PlanSubscription } from "@/lib/types";
@@ -157,6 +157,18 @@ export function PlanPanel() {
                       ? planSentence(plan)
                       : "Every feature is locked until you subscribe or buy lifetime access."))}
         </span>
+        {subscribed && plan.plan === "yearly" && (
+          <span className="text-sm text-muted-foreground">
+            Your plan includes the{" "}
+            <a
+              href={FINDER_URL}
+              className="font-medium text-primary hover:underline"
+            >
+              Journal Finder
+            </a>
+            .
+          </span>
+        )}
         {status.marketplace.length > 0 && (
           <span className="text-xs text-muted-foreground">
             Microsoft bills and manages the subscription: find it in the{" "}
@@ -266,6 +278,28 @@ export function PlanPanel() {
         </>
       )}
 
+      {subscribed && plan.plan === "monthly" && status.payments_open && (
+        <>
+          <div className="h-px bg-border" />
+          <div className="flex flex-col gap-3">
+            <span className="text-sm font-medium">Move to the yearly plan</span>
+            <span className="text-sm text-muted-foreground">
+              It adds the Journal Finder and costs{" "}
+              {yearlySaving(monthly, yearly)}% less than twelve months. The new
+              year starts the moment you pay and your monthly plan stops
+              renewing. Time left on it is not refunded.
+            </span>
+            <Button
+              className="w-fit"
+              onClick={() => start("yearly")}
+              disabled={busy}
+            >
+              {formatRupees(yearly)} a year
+            </Button>
+          </div>
+        </>
+      )}
+
       {(!full || subscribed) && (
         <>
           <div className="h-px bg-border" />
@@ -275,7 +309,11 @@ export function PlanPanel() {
             </span>
             <span className="text-sm text-muted-foreground">
               {subscribed
-                ? "No monthly limit and nothing to renew. Your plan stops renewing the moment you pay. "
+                ? `No monthly limit and nothing to renew. Your plan stops renewing the moment you pay. ${
+                    plan.plan === "yearly"
+                      ? "Lifetime access does not include the Journal Finder: yours stays open until the year you paid for ends. "
+                      : ""
+                  }`
                 : ""}
               {formatRupees(price.plan_inr)} once, plus{" "}
               {formatRupees(price.fee_inr)} payment gateway charges:{" "}

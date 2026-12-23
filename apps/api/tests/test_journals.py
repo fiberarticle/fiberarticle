@@ -1,15 +1,18 @@
-"""The free journal finder, on a tiny made-up index.
+"""The journal finder, on a tiny made-up index.
 
 pip install pytest && python -m pytest tests
 """
 
 import json
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import jwt
 import numpy as np
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -21,6 +24,9 @@ from journals.limits import RateLimit
 from journals.public import MAX_BODY, PublicFinder
 from journals.service import Filters, Finder, MatchRequest, TooLittleText
 from journals.text import fold, norm_issn, spellings, terms, words
+import billing
+import security
+from routers import billing as billing_routes
 from routers import journals as routes
 
 CONCRETE = "compressive strength of fly ash concrete with recycled aggregate under curing"
@@ -190,6 +196,8 @@ def client(home, monkeypatch):
     app = FastAPI()
     app.add_middleware(PublicFinder, origins=["https://fiberarticle.com"])
     app.include_router(routes.router)
+    app.include_router(billing_routes.router)
+    app.dependency_overrides[routes._standing] = lambda: "open"
 
     @app.get("/v1/me")
     def me():
@@ -198,6 +206,60 @@ def client(home, monkeypatch):
     monkeypatch.setattr(routes, "finder", lambda f=Finder(home): f)
     monkeypatch.setattr(routes, "_limit", RateLimit(((5, 60),)))
     return TestClient(app)
+
+
+@pytest.fixture()
+def locked(client, monkeypatch):
+    """The same client with the lock on, and a way to make a signed token."""
+    client.app.dependency_overrides.clear()
+    key = Ed25519PrivateKey.generate()
+    public = json.loads(jwt.algorithms.OKPAlgorithm.to_jwk(key.public_key()))
+
+    async def keys():
+        return [{**public, "kid": "k"}]
+
+    async def standing(user_id):
+        return user_id  # the test names the account after its plan
+
+    monkeypatch.setattr(security, "_get_jwks", keys)
+    monkeypatch.setattr(billing, "finder_standing", standing)
+    web = security.get_settings().web_url
+
+    def sign(sub, audience=security.FINDER_AUDIENCE, **more):
+        claims = {"sub": sub, "aud": audience, "iss": web, "exp": time.time() + 60, **more}
+        return {"Authorization": "Bearer " + jwt.encode(claims, key, "EdDSA", {"kid": "k"})}
+
+    return client, sign
+
+
+def test_only_a_running_yearly_plan_may_search(locked):
+    client, sign = locked
+
+    def go(headers):
+        return client.post("/v1/journals/match", json={"text": CONCRETE}, headers=headers).status_code
+
+    assert go({}) == 401
+    assert go({"Authorization": "Bearer nonsense"}) == 401
+    assert go(sign("open", exp=time.time() - 1)) == 401
+    assert [go(sign(plan)) for plan in ("none", "monthly", "other")] == [402] * 3
+    assert go(sign("none", role="user")) == 402
+    assert go(sign("none", role="admin")) == 200
+    assert go(sign("open")) == 200
+
+
+def test_the_page_can_ask_what_the_account_is(locked):
+    client, sign = locked
+    reply = client.get("/v1/journals/access", headers=sign("monthly"))
+    assert reply.json() == {"standing": "monthly"} and reply.headers["cache-control"] == "no-store"
+    assert client.get("/v1/journals/access").status_code == 401
+
+
+def test_the_pass_and_the_app_token_do_not_open_each_others_doors(locked):
+    client, sign = locked
+    web = security.get_settings().web_url
+    assert client.post("/v1/journals/match", json={"text": CONCRETE}, headers=sign("open", web)).status_code == 401
+    for path in ("/v1/billing", f"/v1/billing?audience={security.FINDER_AUDIENCE}"):
+        assert client.get(path, headers=sign("open")).status_code == 401
 
 
 def test_match_over_http(client):
@@ -209,7 +271,7 @@ def test_match_over_http(client):
 
 
 def test_only_the_website_and_only_the_finder_are_opened(client):
-    ask_first = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"}
+    ask_first = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"}
     ours = {"Origin": "https://fiberarticle.com", **ask_first}
     assert client.options("/v1/journals/match", headers=ours).status_code == 200
     assert client.options("/v1/journals/match", headers={**ours, "Origin": "https://evil.example"}).status_code == 400

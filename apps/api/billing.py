@@ -401,19 +401,21 @@ async def entitled_for_good(conn, user_id: str) -> bool:
 _RENEWAL_GRACE = "interval '3 days'"
 
 
-async def subscribed(conn, user_id: str) -> bool:
-    """Whether a monthly or yearly plan covers this account right now."""
+async def subscribed(conn, user_id: str, plan: str | None = None) -> bool:
+    """Whether a monthly or yearly plan (or the one named) covers this
+    account right now."""
     cur = await conn.execute(
         f"""
         SELECT 1 FROM subscriptions
          WHERE user_id = %s
+           AND (%s::text IS NULL OR plan = %s)
            AND period_end + CASE
                  WHEN status IN ('authenticated', 'active', 'pending')
                       AND NOT cancel_wanted THEN {_RENEWAL_GRACE}
                  ELSE interval '0' END > now()
          LIMIT 1
         """,
-        (user_id,),
+        (user_id, plan, plan),
     )
     return await cur.fetchone() is not None
 
@@ -428,6 +430,25 @@ async def standing(user_id: str) -> tuple[bool, bool]:
     """(has access for good, is covered by a monthly or yearly plan)"""
     async with get_pool().connection() as conn:
         return await entitled_for_good(conn, user_id), await subscribed(conn, user_id)
+
+
+async def finder_standing(user_id: str) -> str:
+    """
+    The journal finder comes with the yearly plan and with nothing else, so
+    "user".access does not decide it. What this account is to the finder:
+
+      open      a yearly plan is running
+      monthly   on the monthly plan, and may move to the yearly one
+      other     access that is not a plan (lifetime, Microsoft Marketplace, an
+                admin grant); it cannot subscribe on top of that
+      none      no plan
+    """
+    async with get_pool().connection() as conn:
+        if await subscribed(conn, user_id, "yearly"):
+            return "open"
+        if await entitled_for_good(conn, user_id):
+            return "other"
+        return "monthly" if await subscribed(conn, user_id) else "none"
 
 
 async def lock_if_over(user_id: str) -> None:

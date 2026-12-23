@@ -1,4 +1,4 @@
-"""Builds the index behind the free journal finder.
+"""Builds the index behind the journal finder.
 
     python scripts/build_journal_index.py --out data/journals --work /tmp/journal-build
 
