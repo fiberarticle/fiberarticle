@@ -86,6 +86,7 @@ import type {
   DocumentSection,
   DocumentTemplate,
 } from "@/lib/types";
+import { FreshWords, freshWords } from "@/lib/fresh-words";
 import { cn } from "@/lib/utils";
 import {
   MdHeading,
@@ -485,7 +486,7 @@ function FormatToolbar({
       : "default";
 
   return (
-    <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center gap-0.5 rounded-xl border border-border bg-card/95 px-1.5 py-1 shadow-sm backdrop-blur">
+    <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center gap-0.5 rounded-xl border border-border bg-card px-1.5 py-1 shadow-sm">
       <ToolbarButton
         title="Undo (Ctrl+Z)"
         disabled={!can(() => editor!.can().undo())}
@@ -798,17 +799,26 @@ function AiBar({
     null
   );
 
+  // It opens under the marked text, which may be at the end of the screen.
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    boxRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
+
   return (
     <div
-      className="rounded-2xl border border-border bg-popover p-2 font-sans text-base text-foreground shadow-[0_12px_40px_rgba(0,0,0,0.14)]"
+      ref={boxRef}
+      className="scroll-mb-6 rounded-2xl border border-border bg-popover p-2 font-sans text-base text-foreground shadow-[0_12px_40px_rgba(0,0,0,0.14)]"
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
     >
-      <div className="mb-2 line-clamp-2 rounded-lg bg-accent px-3 py-1.5 text-xs text-muted-foreground">
-        {selectionPreview
-          ? `Editing selection: "${selectionPreview}"`
-          : `Editing section: ${targetLabel}`}
+      <div className="mb-2 rounded-lg bg-accent px-3 py-1.5 text-xs text-muted-foreground">
+        <span className="line-clamp-2">
+          {selectionPreview
+            ? `Editing selection: "${selectionPreview}"`
+            : `Editing section: ${targetLabel}`}
+        </span>
       </div>
       <form
         className="flex items-center gap-2"
@@ -1484,6 +1494,13 @@ const exportFormats: {
   },
 ];
 
+/** "ieee" reads IEEE, "chicago-author-date" reads Chicago author date. */
+function styleName(id: string): string {
+  if (/^[a-z]{2,4}$/.test(id) && id !== "cell") return id.toUpperCase();
+  const words = id.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export function DocumentEditor({ documentId }: { documentId: string }) {
   const router = useRouter();
   const [doc, setDoc] = React.useState<DocumentDetail | null>(null);
@@ -1584,6 +1601,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
       ImageExtension.configure({ inline: false, allowBase64: true }),
       TitleBlock,
       SectionNumbering,
+      FreshWords,
       Markdown.configure({ html: true, transformPastedText: true }),
       // Real pagination: content is measured and flowed into A4 pages
       // (794x1123px at 96dpi) with margins, gaps, and per-page footers.
@@ -1653,10 +1671,20 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
         to,
       };
       const coords = editor.view.coordsAtPos(from);
+      // In the free margin beside the text where there is room for it, so
+      // that it never lies on the words; above the text on small screens.
+      const sheet = editor.view.dom;
+      const edge =
+        sheet.getBoundingClientRect().right -
+        parseFloat(getComputedStyle(sheet).paddingRight);
+      const beside = edge + 66;
+      const fits = beside + 62 < window.innerWidth;
       setPill({
         selection,
-        x: Math.min(Math.max(coords.left, 60), window.innerWidth - 80),
-        y: Math.max(coords.top - 44, 12),
+        x: fits
+          ? beside
+          : Math.min(Math.max(coords.left, 60), window.innerWidth - 80),
+        y: Math.max(fits ? coords.top - 8 : coords.top - 44, 12),
       });
     },
   });
@@ -1973,7 +2001,10 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
       );
       if (bar.selection) {
         // Splice the revised passage into the live editor; its own history
-        // makes this undoable with Ctrl+Z, and autosave persists it.
+        // makes this undoable with Ctrl+Z, and autosave persists it. It was
+        // locked while the AI worked, and a locked editor reports no change,
+        // so without this line the edit was never saved.
+        editor.setEditable(true, false);
         editor
           .chain()
           .focus()
@@ -1982,6 +2013,13 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
             result.content
           )
           .run();
+        // The new words come in one after the other, so that one sees what
+        // has changed.
+        editor.view.dispatch(
+          editor.state.tr
+            .setMeta(freshWords, { from: bar.selection.from, to: editor.state.selection.to })
+            .setMeta("addToHistory", false)
+        );
         setLastEdit(null);
       } else {
         setDoc((d) =>
@@ -2166,9 +2204,14 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
               </>
             ) : (
               <>
-                <span className="whitespace-nowrap text-xs text-muted-foreground">
-                  {totalWords.toLocaleString()} words
-                </span>
+                {/* Up here, so that nothing lies on the text. */}
+                {aiBusy ? (
+                  <TextShimmer className="text-xs">Rewriting the text you chose</TextShimmer>
+                ) : (
+                  <span className="whitespace-nowrap text-xs text-muted-foreground">
+                    {totalWords.toLocaleString()} words
+                  </span>
+                )}
                 {saved && !dirty && (
                   <span className="flex items-center gap-1 text-xs text-success">
                     <Check className="size-3.5" /> Saved
@@ -2238,19 +2281,6 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
           </div>
         </div>
 
-        {generating && (
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-[linear-gradient(to_right,var(--classic-accent-from),var(--classic-accent-to))] transition-[width] duration-700"
-              style={{
-                width: `${Math.round(
-                  (doc.sections.length / Math.max(doc.total_sections, 1)) * 100
-                )}%`,
-              }}
-            />
-          </div>
-        )}
-
         {!generating && (
           <div className="flex flex-wrap items-center gap-2.5">
             <Select.Root
@@ -2294,14 +2324,14 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
               >
                 <BookMarked />
                 <span className="truncate">
-                  {doc.citation_style ?? "Citation style: default"}
+                  {doc.citation_style ? styleName(doc.citation_style) : "Citation style: default"}
                 </span>
               </Button>
             </StylePicker>
             {pageStyle.twoColumnOnExport && (
               <span
                 className="flex items-center gap-1 text-[11px] text-muted-foreground"
-                title="The page edits in one column; the .docx and LaTeX exports use the journal's two-column layout."
+                title="You write in one column here. Word, PDF, web page and LaTeX exports use the journal's two columns."
               >
                 <Columns2 className="size-3.5" /> Two-column on export
               </span>
@@ -2330,8 +2360,8 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
             </Button>
           </div>
         )}
-        {/* The paged document: one editor, real A4 pages. The AI bar and
-            its busy shimmer float at the exact text they edit. */}
+        {/* The paged document: one editor, real A4 pages. The AI bar floats
+            at the exact text it edits. */}
         <div ref={pageWrapRef} className="relative">
           {aiBar && !aiBusy && (
             <div
@@ -2341,23 +2371,11 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
               <AiBar
                 targetLabel={aiBar.heading}
                 selectionPreview={
-                  aiBar.selection ? aiBar.selection.text.slice(0, 160) : null
+                  aiBar.selection ? aiBar.selection.text.slice(0, 600) : null
                 }
                 onRun={runAi}
                 onClose={() => setAiBar(null)}
               />
-            </div>
-          )}
-          {aiBusy && (
-            <div
-              className="absolute inset-x-0 z-40 flex justify-center"
-              style={{ top: barTop }}
-            >
-              <span className="rounded-full border border-border bg-popover px-4 py-1.5 shadow-lg">
-                <TextShimmer className="text-sm">
-                  Fiberarticle AI is rewriting this text
-                </TextShimmer>
-              </span>
             </div>
           )}
           <div
@@ -2421,8 +2439,8 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
               ))}
             </div>
             <p className="mt-3 select-none font-sans text-[11px] text-muted-foreground">
-              Formatted in {bibliography?.style ?? "the default style"} —
-              placed on the final pages of every export.
+              Formatted in {bibliography ? styleName(bibliography.style) : "the default style"}. The list goes on the last
+              pages of every export.
             </p>
           </div>
         )}

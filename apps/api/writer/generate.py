@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import uuid
+from dataclasses import dataclass
 
 from db import execute, fetch_all, fetch_one, jsonb
 from llm.client import ResolvedLlm, resolve_llm
@@ -21,66 +22,99 @@ import telemetry
 
 logger = logging.getLogger("fiberarticle.writer")
 
-# heading, retrieval query template, extra instructions
-_SECTION_PLAN: list[tuple[str, str, str]] = [
-    (
-        "Abstract",
-        "{topic}",
-        "Write a single-paragraph abstract of 150 to 250 words: motivation, gap, "
-        "what this survey/study covers, and the main takeaways from the cited "
-        "literature. No citations in the abstract, no headings.",
-    ),
-    (
-        "Introduction",
-        "background and motivation for {topic}",
-        "Write the Introduction: motivate the problem, define key terms, state "
-        "the gap in the literature, and preview the structure of the paper. "
-        "3 to 5 paragraphs. Cite evidence with [n] markers.",
-    ),
-    (
-        "Related Work",
-        "prior work and existing approaches for {topic}",
-        "Write the Related Work section as a critical synthesis of the cited "
-        "papers, organized by theme rather than paper by paper. Compare "
-        "approaches and identify disagreements. Cite heavily with [n] markers.",
-    ),
-    (
-        "Methodology",
-        "methods, datasets, and experimental design for {topic}",
-        "Write the Methodology section describing a sound study design for this "
-        "topic, grounded in methods that appear in the cited literature. Where "
-        "a concrete artifact is needed, insert placeholders on their own line "
-        "exactly like: [Figure 1: system architecture diagram - placeholder] or "
-        "[Dataset details to be finalized - placeholder]. Cite methods with [n].",
-    ),
-    (
-        "Results",
-        "experimental results and evaluation metrics for {topic}",
-        "Write the Results section as a scaffold: describe what will be "
-        "measured and how it will be reported, referencing metrics used in the "
-        "cited literature with [n]. Since experiments have not been run, every "
-        "concrete number, table, or figure must be a placeholder on its own "
-        "line, exactly like: [Table 1: comparison of methods - placeholder for "
-        "experimental results] or [Figure 2: accuracy curves - placeholder].",
-    ),
-    (
-        "Discussion",
-        "implications, limitations, and open problems for {topic}",
-        "Write the Discussion: interpret what the synthesized literature "
-        "implies, limitations of current approaches, threats to validity, and "
-        "open problems. Cite with [n] markers. 3 to 4 paragraphs.",
-    ),
-    (
-        "Conclusion",
-        "summary and future directions for {topic}",
-        "Write a concise Conclusion: 1 to 2 paragraphs summarizing the "
-        "contributions of the synthesis and concrete future directions. "
-        "Citations optional.",
-    ),
-]
+
+
+@dataclass(frozen=True)
+class Part:
+    """One piece of a section, written by one call to the model. A full paper
+    is far longer than what a model writes well in one go."""
+
+    title: str | None
+    query: str
+    instructions: str
+
+
+_LONG = "Write 600 to 750 words in 4 to 6 paragraphs. "
+
+# What the parts of these sections are about differs from topic to topic, so
+# the model plans them first. These stand in when the plan cannot be used.
+_THEMES: dict[str, list[str]] = {
+    "related_work": ["Early approaches", "Current methods", "Studies in practice", "Points of disagreement"],
+    "results": ["Overview of the studies", "Main findings", "Differences between settings"],
+    "discussion": ["What the evidence supports", "Limitations of current approaches", "Implications for practice"],
+}
+
+
+def _section_plan(themes: dict[str, list[str]]) -> list[tuple[str, list[Part]]]:
+    """Every section of the article with its parts, in the order of the page."""
+    return [
+        (
+            "Abstract",
+            [Part(None, "{topic}", "Write a single-paragraph abstract of 150 to 250 words: motivation, gap, what this "
+                  "article covers, and the main takeaways from the cited literature. No citations in the abstract.")],
+        ),
+        (
+            "Introduction",
+            [
+                Part(None, "background and importance of {topic}", _LONG + "Open the Introduction: motivate the problem, "
+                     "define key terms and show why it matters. Cite evidence with [n] markers."),
+                Part(None, "open problems and gaps in {topic}", "Write 300 to 450 words. Finish the Introduction: state the "
+                     "gap in the literature, the questions this article answers, and how the rest of it is organized. "
+                     "Cite evidence with [n] markers."),
+            ],
+        ),
+        (
+            "Related Work",
+            [
+                Part(t, t + " in {topic}", _LONG + "This is one theme of the Related Work. Synthesize the cited papers "
+                     "critically, compare approaches and name disagreements. Cite heavily with [n] markers.")
+                for t in themes["related_work"]
+            ],
+        ),
+        (
+            "Methodology",
+            [
+                Part("Study design", "study design for {topic}", _LONG + "Describe a sound study design for this topic, "
+                     "grounded in designs that appear in the cited literature. Cite methods with [n]."),
+                Part("Data and materials", "datasets, participants and data collection for {topic}", _LONG + "Describe the "
+                     "data, the participants or the materials. What only the author can know is a placeholder on its own "
+                     "line, exactly like: [Dataset details to be finalized - placeholder]. Cite with [n]."),
+                Part("Measures and analysis", "outcome measures and statistical analysis for {topic}", _LONG + "Describe the "
+                     "measures and the analysis, as the cited literature uses them. Where a drawing is needed, put a "
+                     "placeholder on its own line exactly like: [Figure 1: study workflow - placeholder]. Cite with [n]."),
+            ],
+        ),
+        (
+            "Results",
+            [
+                Part(t, t + ", reported results for {topic}", _LONG + "Report what the cited studies found on this point. "
+                     "Give a number only when it stands in the evidence excerpts, exactly as it stands there, and say "
+                     "which study it is from with [n]. "
+                     + ("Include one Markdown table that compares the studies, with a column for the reference [n], and "
+                        "introduce it in the text. Leave a cell out rather than guess. " if n == 0 else "")
+                     + ("End with one placeholder on its own line for the author's own data, exactly like: [Table: results "
+                        "of the author's own experiments - placeholder]." if n == len(themes["results"]) - 1 else ""))
+                for n, t in enumerate(themes["results"])
+            ],
+        ),
+        (
+            "Discussion",
+            [
+                Part(t, t + " in {topic}", _LONG + "This is one part of the Discussion. Interpret what the literature "
+                     "implies and weigh the strength of the evidence. Cite with [n] markers.")
+                for t in themes["discussion"]
+            ],
+        ),
+        (
+            "Conclusion",
+            [Part(None, "summary and future directions for {topic}", "Write 300 to 400 words: the contributions of the "
+                  "synthesis, what follows for practice, and concrete future directions. Citations optional.")],
+        ),
+    ]
+
 
 # Exposed so the API can report real "n of m sections" progress.
-PLANNED_SECTION_COUNT = len(_SECTION_PLAN)
+PLANNED_SECTION_COUNT = len(_section_plan(_THEMES))
 
 _active_tasks: dict[str, asyncio.Task] = {}
 
@@ -116,19 +150,61 @@ def _reference_key(papers: list[dict]) -> str:
     )
 
 
-async def _write_section(
+def _outline(plan: list[tuple[str, list[Part]]]) -> str:
+    return "\n".join(
+        f"- {heading}" + (": " + "; ".join(p.title for p in parts if p.title) if parts[0].title else "")
+        for heading, parts in plan
+    )
+
+
+async def _plan_themes(llm: ResolvedLlm, topic: str, papers: list[dict], language: str) -> dict[str, list[str]]:
+    """What the parts of the article are about, chosen for these papers."""
+    try:
+        text = await llm.complete(
+            [
+                {
+                    "role": "system",
+                    "content": (
+                        "You plan a full-length academic article. Choose the subsections that fit the topic and the "
+                        "papers. Respond with ONLY a JSON object with three lists of short subsection titles (2 to 7 "
+                        'words, no numbers): {"related_work": [4 titles], "results": [3 titles], "discussion": '
+                        "[3 titles]}. The titles must not overlap. The first title of results is an overview of the "
+                        "studies." + language
+                    ),
+                },
+                {"role": "user", "content": f"Article topic: {topic}\n\nPapers:\n{_reference_key(papers)}"},
+            ],
+            max_tokens=400,
+            temperature=0.3,
+        )
+        planned = _parse_json_object(text) or {}
+    except Exception:
+        logger.warning("the article plan failed; using the standard one")
+        planned = {}
+    themes = {}
+    for key, standard in _THEMES.items():
+        given = planned.get(key)
+        titles = [re.sub(r"[#*\n]+", " ", t).strip()[:90] for t in given if isinstance(t, str)] if isinstance(given, list) else []
+        titles = [t for t in titles if t][: len(standard)]
+        themes[key] = titles if len(titles) == len(standard) else standard
+    return themes
+
+
+async def _write_part(
     llm: ResolvedLlm,
     run_id: str,
     user_id: str,
     topic: str,
     heading: str,
-    query: str,
-    instructions: str,
+    part: Part,
+    outline: str,
     papers: list[dict],
     paper_index: dict[str, int],
     language: str = "",
 ) -> str:
-    rows = await _retrieve_evidence(run_id, user_id, query.format(topic=topic))
+    # str.replace, not format: a planned title may hold a curly bracket.
+    query = part.query.replace("{topic}", topic)
+    rows = await _retrieve_evidence(run_id, user_id, query, limit=10)
     evidence = "\n\n".join(
         f"[{paper_index.get(str(r['paper_id']), '?')}] {r['content'][:900]}"
         for r in rows
@@ -136,37 +212,49 @@ async def _write_section(
     if not evidence:
         evidence = "\n".join(
             f"[{i + 1}] {p.get('abstract') or p['title']}"
-            for i, p in enumerate(papers[:8])
+            for i, p in enumerate(papers[:12])
         )
-    text = await llm.complete(
-        [
-            {
-                "role": "system",
-                "content": (
-                    "You write one section of an academic research article in a "
-                    "measured scholarly tone. Use ONLY the provided evidence "
-                    "excerpts for factual claims and cite them with bracketed "
-                    "numbers like [3] that match the reference key. Do not "
-                    "invent citations. Do not include the section heading in "
-                    "your output. Plain paragraphs only, no markdown headings. "
-                    + instructions
-                    + language
-                ),
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"Article topic: {topic}\n\n"
-                    f"Section to write: {heading}\n\n"
-                    f"Reference key:\n{_reference_key(papers)}\n\n"
-                    f"Evidence excerpts:\n{evidence}"
-                ),
-            },
-        ],
-        max_tokens=1100,
-        temperature=0.4,
-    )
-    return text.strip()
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You write one part of a full-length academic research article in a "
+                "measured scholarly tone. Use ONLY the provided evidence "
+                "excerpts for factual claims and cite them with bracketed "
+                "numbers like [3] that match the reference key. Do not "
+                "invent citations. Do not include a heading in "
+                "your output. Plain paragraphs, no markdown headings. Write only "
+                "this part: the other parts of the outline are written "
+                "separately, so do not repeat what belongs to them. "
+                + part.instructions
+                + language
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                f"Article topic: {topic}\n\n"
+                f"Outline of the article:\n{outline}\n\n"
+                f"Part to write: {heading}{': ' + part.title if part.title else ''}\n\n"
+                f"Reference key:\n{_reference_key(papers)}\n\n"
+                f"Evidence excerpts:\n{evidence}"
+            ),
+        },
+    ]
+    try:
+        text = await llm.complete(messages, max_tokens=1700, temperature=0.4)
+    except Exception:
+        # There are many calls now, and one that fails (a busy provider, as a
+        # rule) must not cost the user the whole article.
+        logger.warning("a part of an article failed; trying once more")
+        await asyncio.sleep(_WAIT)
+        text = await llm.complete(messages, max_tokens=1700, temperature=0.4)
+    text = text.strip()
+    return f"### {part.title}\n\n{text}" if part.title else text
+
+
+# Seconds before a part that failed is tried again.
+_WAIT = 8
 
 
 async def _generate_title(llm: ResolvedLlm, topic: str) -> str:
@@ -220,32 +308,29 @@ async def generate_document(document_id: str, run_id: str, user_id: str) -> None
             document_id,
         )
 
-        # Sections only depend on retrieval and the paper list, never on each
+        plan = _section_plan(await _plan_themes(llm, topic, papers, language))
+        outline = _outline(plan)
+
+        # Parts only depend on retrieval and the paper list, never on each
         # other, so write them concurrently. The semaphore keeps concurrency
         # polite toward free-tier providers; the lock serializes persistence
         # so the editor can stream sections in as each one lands.
-        slots: list[dict | None] = [None] * len(_SECTION_PLAN)
-        semaphore = asyncio.Semaphore(3)
+        slots: list[dict | None] = [None] * len(plan)
+        semaphore = asyncio.Semaphore(4)
         persist_lock = asyncio.Lock()
 
-        async def write_one(index: int, heading: str, query: str, instructions: str) -> None:
+        async def write_one(heading: str, part: Part) -> str:
             async with semaphore:
-                content = await _write_section(
-                    llm,
-                    run_id,
-                    user_id,
-                    topic,
-                    heading,
-                    query,
-                    instructions,
-                    papers,
-                    paper_index,
-                    language,
+                return await _write_part(
+                    llm, run_id, user_id, topic, heading, part, outline, papers, paper_index, language
                 )
+
+        async def write_section(index: int, heading: str, parts: list[Part]) -> None:
+            texts = await asyncio.gather(*(write_one(heading, part) for part in parts))
             slots[index] = {
                 "id": str(uuid.uuid4()),
                 "heading": heading,
-                "content": content,
+                "content": "\n\n".join(t for t in texts if t),
             }
             async with persist_lock:
                 done = [slot for slot in slots if slot is not None]
@@ -256,10 +341,7 @@ async def generate_document(document_id: str, run_id: str, user_id: str) -> None
                 )
 
         await asyncio.gather(
-            *(
-                write_one(i, heading, query, instructions)
-                for i, (heading, query, instructions) in enumerate(_SECTION_PLAN)
-            )
+            *(write_section(i, heading, parts) for i, (heading, parts) in enumerate(plan))
         )
 
         await execute(
@@ -529,7 +611,12 @@ async def run_edit_command(
 
     markdown_note = (
         " The text may contain Markdown formatting (bold, italic, lists); "
-        "preserve that formatting unless the instruction says otherwise."
+        "preserve that formatting unless the instruction says otherwise. "
+        "When the author asks for a look, set it like this and in no other "
+        "way: *italic*, **bold**, <u>underlined</u>, and a font size as "
+        '<span style="font-size: 11pt">the text</span>, with the number the '
+        "author gives, always in pt. Put such marks around each paragraph, "
+        "never across two."
     )
 
     if selected_text is not None:

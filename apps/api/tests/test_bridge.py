@@ -8,6 +8,7 @@ import pytest
 import billing
 import db
 from app_settings import forget as forget_settings
+from config import get_settings
 from harness import runner, store
 from llm import bridge
 from llm.chat import chat
@@ -170,11 +171,13 @@ async def test_the_owner_sets_model_limit_and_door(world):
     kept = security.get_current_claims
     security.get_current_claims = somebody
     try:
+        # Open to every paid account, unless the owner closes it.
+        assert await get_agent_user_id(None) == world.user
+        await save(AppSettings(model="big", agent_closed=True))
         with pytest.raises(HTTPException) as no:
             await get_agent_user_id(None)
         assert no.value.status_code == 404
-        await save(AppSettings(model="big", agent_open=True))
-        assert await get_agent_user_id(None) == world.user
+        await save(AppSettings(model="big"))
         await db.execute("UPDATE \"user\" SET access = 'locked' WHERE id = %s", world.user)
         billing.forget_access(world.user)
         with pytest.raises(HTTPException) as pay:
@@ -192,3 +195,22 @@ async def test_a_trial_tells_good_from_weak(world):
     good = await try_out(world.llm)
     assert good.result == "full" and "works" in good.note
     assert (await try_out(world.llm)).result == "weak"
+
+
+@in_world
+async def test_a_full_machine_says_so(world):
+    from fastapi import HTTPException
+
+    from routers.agent import _room
+
+    await _room(world.user)
+    waiting = [asyncio.create_task(asyncio.sleep(60)) for _ in range(get_settings().agent_at_once)]
+    runner._turns.update({f"other-{i}": task for i, task in enumerate(waiting)})
+    try:
+        with pytest.raises(HTTPException) as full:
+            await _room(world.user)
+        assert full.value.status_code == 429 and "busy" in full.value.detail
+    finally:
+        for i, task in enumerate(waiting):
+            task.cancel()
+            runner._turns.pop(f"other-{i}")

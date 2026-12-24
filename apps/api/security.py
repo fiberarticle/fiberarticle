@@ -149,11 +149,11 @@ async def get_paid_user_id(request: Request) -> str:
 
 
 async def get_agent_user_id(request: Request) -> str:
-    """The agent is for admins until the owner opens it on the Admin page;
-    then for every paid account. Until then others find nothing here."""
+    """The agent is for every paid account. While the owner keeps it closed on
+    the Admin page, only admins have it and others find nothing here."""
     claims = await get_current_claims(request)
     if claims.get("role") != "admin":
-        if not (await app_settings()).agent_open:
+        if (await app_settings()).agent_closed:
             raise HTTPException(status_code=404, detail="Not found")
         return await get_paid_user_id(request)
     return claims["sub"]

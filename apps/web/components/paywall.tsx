@@ -48,6 +48,11 @@ const FEATURES = [
     body: "researches your topic, then writes a full manuscript.",
   },
   {
+    accent: "#4f90e4",
+    title: "AI Agent",
+    body: "does any research task you give it, from one question to tables, figures and code.",
+  },
+  {
     accent: "#ffd98a",
     title: "Every export",
     body: "Word, PDF, LaTeX and HTML, in your journal\u2019s template.",

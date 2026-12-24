@@ -19,7 +19,7 @@ interface AppSettings {
   sees: boolean | null;
   efforts: Effort[];
   daily_tokens: number;
-  agent_open: boolean;
+  agent_closed: boolean;
   offered: string[];
   provider: string;
 }
@@ -117,8 +117,8 @@ export function AiSettings() {
         <Switch checked={now.sees === true} onCheckedChange={(sees) => set({ sees })} />
       </label>
       <label className="flex items-center justify-between gap-4 border-t border-border pt-5 text-sm">
-        <span><span className="block font-medium">Open the agent to every paid account</span><span className={hint}>Off: only admins see it.</span></span>
-        <Switch checked={now.agent_open} onCheckedChange={(agent_open) => set({ agent_open })} />
+        <span><span className="block font-medium">The agent is open to every paid account</span><span className={hint}>Off: only admins see it.</span></span>
+        <Switch checked={!now.agent_closed} onCheckedChange={(open) => set({ agent_closed: !open })} />
       </label>
       {told && <Callout tone={told.good ? "success" : "error"}>{told.text}</Callout>}
       <div className="flex flex-wrap items-start gap-3">

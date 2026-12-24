@@ -96,6 +96,12 @@ def _parsed_style(path_str: str) -> CitationStylesStyle:
 
 def _split_author(author: str) -> dict:
     parts = author.strip().split()
+    # "Estevao de Oliveira": the small words belong to the family name.
+    at = len(parts) - 1
+    while at > 1 and parts[at - 1].islower() and parts[at - 1].isalpha():
+        at -= 1
+    if len(parts) >= 2 and at < len(parts) - 1:
+        return {"family": " ".join(parts[at:]), "given": " ".join(parts[:at])}
     if len(parts) >= 2:
         return {"family": parts[-1], "given": " ".join(parts[:-1])}
     return {"family": author.strip() or "Unknown"}
@@ -124,6 +130,9 @@ def to_csl_json(papers: list[dict]) -> list[dict]:
     return items
 
 
+_LINK_RE = re.compile(r"((?:https?://|10\.\d{4,9}/)\S+)")
+
+
 def _clean(text: str) -> str:
     """Normalize citeproc-py plain output.
 
@@ -132,6 +141,12 @@ def _clean(text: str) -> str:
     fixes are generic gluing repairs, not style rules.
     """
     text = re.sub(r"\s+", " ", str(text)).strip()
+    # A link or DOI is not prose: it gets its space in front and is left alone.
+    text = re.sub(r"(?<=[a-z.,;])(?=https?://)", " ", text)
+    return "".join(part if n % 2 else _repair(part) for n, part in enumerate(_LINK_RE.split(text)))
+
+
+def _repair(text: str) -> str:
     text = re.sub(r"(?<=[a-z.])&(?=\s?[A-Z])", " &", text)
     text = re.sub(r"(?<=[a-z.])and(?= [A-Z])", " and", text)
     text = re.sub(r"(?<=[a-z])(?=\d{4})", " ", text)

@@ -101,6 +101,8 @@ class Settings(BaseSettings):
     sandbox_certificates: str = ""
     # One message may take this many steps, and with the managed model this many
     # tokens, sent and received.
+    # Chats of all accounts together that may work at the same time.
+    agent_at_once: int = 20
     agent_steps: int = 60
     agent_tokens: int = 2_000_000
     # What the managed model can do, when LiteLLM does not know it: how many

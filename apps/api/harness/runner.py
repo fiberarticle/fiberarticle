@@ -123,6 +123,11 @@ async def room_for(user_id: str) -> bool:
     return await working_for(user_id) < _AT_ONCE_EACH
 
 
+def crowded() -> bool:
+    """Whether the machine has as many chats at work as it can take."""
+    return sum(not t.done() for t in _turns.values()) >= get_settings().agent_at_once
+
+
 def start(session_id: str) -> None:
     if not is_working(session_id):
         _stopped.discard(session_id)

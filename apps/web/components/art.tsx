@@ -8,8 +8,8 @@
 
 import {
   ClipboardCheck,
-  LibraryBig,
   PenLine,
+  Search,
   type LucideIcon,
 } from "lucide-react";
 
@@ -84,9 +84,9 @@ export function ResearcherArt({ className }: { className?: string }) {
   return (
     <ChalkArt
       id="researcher"
-      icon={LibraryBig}
+      icon={Search}
       color="#fca91e"
-      label="Shelf of books"
+      label="Magnifying glass"
       className={className}
     />
   );

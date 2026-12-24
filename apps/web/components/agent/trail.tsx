@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Bookmark, BookMarked, BookOpen, ChevronRight, CircleHelp, Download, File as FileIcon, FileCheck2, Files, FlaskConical,
   Folder, Globe, Library, ListTodo, NotebookPen, Paintbrush, Pencil, Presentation, Search, Table2, Terminal, Undo2, Users,
@@ -10,6 +11,7 @@ import { Markdown } from "@/components/agent/markdown";
 import { titleOf, type Item, type Turn } from "@/components/agent/turns";
 import { VERBS } from "@/components/agent/verbs";
 import { TextShimmer } from "@/components/prompt-kit/text-shimmer";
+import { Button } from "@/components/ui/button";
 import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { formatTime, useNow, usePicture, workPath, type SourceRef } from "@/lib/agent";
 import { cn } from "@/lib/utils";
@@ -330,6 +332,12 @@ function Step({
           />
         )}
       </button>
+      {/* An article can be watched while it is being written. */}
+      {running && typeof item.live?.facts?.document_id === "string" && (
+        <Button size="sm" variant="outline" asChild className="mt-2">
+          <Link href={`/article-writer/${item.live.facts.document_id}`}>Open the article</Link>
+        </Button>
+      )}
       {more && (
         <Fold open={open}>
           <Detail item={item} session={session} sources={sources} onSource={onSource} />

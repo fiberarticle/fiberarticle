@@ -174,6 +174,13 @@ async def _check(body: NewMessage, user_id: str) -> None:
         )
 
 
+async def _room(user_id: str) -> None:
+    if not await runner.room_for(user_id):
+        raise HTTPException(429, "Three of your chats are working already. Wait for one to finish, or stop it.")
+    if runner.crowded():
+        raise HTTPException(429, "The agent is very busy right now. Please send this again in a minute.")
+
+
 async def _add(session: dict, body: NewMessage, user_id: str) -> None:
     session_id = str(session["id"])
     attached = []
@@ -191,8 +198,8 @@ async def _add(session: dict, body: NewMessage, user_id: str) -> None:
         if len(attached) < len(set(body.file_ids)):
             raise HTTPException(409, "A file has not finished uploading. Wait a moment and send again.")
     working = runner.is_working(session_id)
-    if not working and not await runner.room_for(user_id):
-        raise HTTPException(429, "Three of your chats are working already. Wait for one to finish, or stop it.")
+    if not working:
+        await _room(user_id)
     await store.add_message(
         session_id, user_id, "user", body.text.strip(),
         {**({"files": attached} if attached else {}), **({"steer": True} if working or session["status"] == "waiting" else {})},
@@ -257,8 +264,7 @@ async def again(session_id: str, user_id: str = AgentUser) -> dict:
     session = await _own(session_id, user_id)
     if session["status"] != "failed":
         raise HTTPException(409, "There is nothing to try again.")
-    if not await runner.room_for(user_id):
-        raise HTTPException(429, "Three of your chats are working already. Wait for one to finish, or stop it.")
+    await _room(user_id)
     await store.update_session(session_id, restarts=0)
     runner.start(session_id)
     return {"ok": True}

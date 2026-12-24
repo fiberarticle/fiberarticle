@@ -23,9 +23,9 @@ class AppSettings(BaseModel):
     sees: bool | None = None
     efforts: Efforts = Field(default_factory=list, max_length=7)
     # Tokens of Fiberarticle AI one account may use a day in the agent. 0: no limit.
-    daily_tokens: int = Field(default=5_000_000, ge=0)
-    # False: only admins see the agent.
-    agent_open: bool = False
+    daily_tokens: int = Field(default=1_000_000, ge=0)
+    # The agent is for every paid account. True: only admins see it.
+    agent_closed: bool = False
 
 
 def _from_environment() -> AppSettings:

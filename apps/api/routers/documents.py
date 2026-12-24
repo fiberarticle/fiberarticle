@@ -8,7 +8,7 @@ from citations.engine import is_numeric, render_bibliography, render_intext
 from db import execute, fetch_all, fetch_one, jsonb
 from export.docx_export import render_docx
 from export.html_export import render_html
-from export.pdf_export import render_pdf
+from export.pdf_export import export_pdf
 from latex.render import render_project_zip
 from latex.templates import TEMPLATES
 from llm.client import LlmNotConfigured, resolve_llm
@@ -408,7 +408,7 @@ async def export_document_pdf(
 ) -> Response:
     row = await _exportable(document_id, user_id)
     papers, _, numeric, references, intext = await _export_bundle(row, user_id)
-    data = render_pdf(
+    data = await export_pdf(
         _doc_payload(row),
         papers,
         references=references,

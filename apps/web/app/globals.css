@@ -558,6 +558,42 @@ body.radix-themes {
 .fa-upper .fa-prose h2 {
   text-transform: uppercase;
 }
+/* A heading never stands alone at the end of a page: it keeps room for the
+   next lines, and goes to the next page with them when there is none. */
+.fa-page.fa-paged .fa-prose h2,
+.fa-page.fa-paged .fa-prose h3 {
+  display: flow-root;
+  width: 100%;
+  padding-bottom: 4em;
+  margin-bottom: -3.65em;
+}
+/* Words an AI edit brought in, one after the other (lib/fresh-words.ts). */
+.fa-fresh {
+  animation: fa-fresh 0.45s ease-out both;
+}
+@keyframes fa-fresh {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fa-fresh {
+    animation: none;
+  }
+}
+/* The pagination extension shrinks tables to their words and breaks words
+   anywhere. A table takes the full width of the text, like in the exports. */
+.fa-page.fa-paged .fa-prose .tableWrapper {
+  margin: 0.7em 0 1em;
+}
+.fa-page.fa-paged .fa-prose table tbody {
+  width: 100%;
+}
+.fa-page.fa-paged .fa-prose table tr td,
+.fa-page.fa-paged .fa-prose table tr th {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
 .fa-prose h2.fa-h2-center {
   text-align: center;
 }

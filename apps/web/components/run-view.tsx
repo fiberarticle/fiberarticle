@@ -507,16 +507,8 @@ export function RunView({ runId }: { runId: string }) {
           )}
         </div>
         {isActive && activeStage && (
-          <div className="mt-4">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-[linear-gradient(to_right,var(--classic-accent-from),var(--classic-accent-to))] transition-[width] duration-700"
-                style={{
-                  width: `${Math.round(((stageOrder.indexOf(activeStage) + 1) / stageOrder.length) * 100)}%`,
-                }}
-              />
-            </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">
+          <div className="mt-3">
+            <p className="text-xs text-muted-foreground">
               Stage {stageOrder.indexOf(activeStage) + 1} of {stageOrder.length}
             </p>
           </div>

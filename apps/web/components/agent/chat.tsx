@@ -315,7 +315,7 @@ export function AgentChat({ firstName }: { firstName: string }) {
   );
   const below = (
     <p className="truncate text-center text-xs text-muted-foreground">
-      {model ? `${model.name} can make mistakes. Check what matters.` : " "}
+      {model ? `${model.mode === "fiberarticle_ai" ? "Fiberarticle AI" : model.name} can make mistakes. Check what matters.` : " "}
     </p>
   );
 

@@ -37,7 +37,7 @@ You stay in charge. You read the output, edit it with AI help, pick your journal
 
 ## Meet the agents
 
-Fiberarticle has four AI agents and one extraction tool. Pick an agent, type what you need and press send.
+Fiberarticle has four AI agents. Pick one, type what you need and press send.
 
 <img src=".github/assets/readme/dashboard.png" alt="The Fiberarticle dashboard with the four agents to pick from and a box to type your topic" width="100%">
 
@@ -45,11 +45,18 @@ Fiberarticle has four AI agents and one extraction tool. Pick an agent, type wha
 
 | Agent | You give it | You get back |
 | --- | --- | --- |
+| **Agent** | Any research task, in your own words | The finished work: cited answers, tables, figures, code or a whole article, with every step shown |
 | **Researcher** | A topic, a question or a hypothesis | A research report with numbered citations and the full list of sources |
 | **Literature Reviewer** | A topic for a review | An evidence matrix of every paper, plus trends, methods, datasets, gaps and future work |
 | **Article Writer** | What your article should be about | A complete article, section by section, ready to edit and export |
-| **AI Assistant** | Any research question | A short, cited answer drawn from the best papers |
-| **Extract** | Papers from your runs, and what to pull out of them | A table of exactly those details, downloadable as CSV |
+
+### Agent
+
+Ask for anything in your own words. It searches papers, reads your files, runs code in a closed box, checks its own figures, and shows every step while it works. It answers with citations you can open. Use our AI, your own API key, or a model on your own computer.
+
+<img src=".github/assets/readme/agent.png" alt="The Agent answering a question with a chart it made and citations to the studies" width="100%">
+
+<p align="center"><sub>One question, 41 sources, a chart and a table. Every step can be opened.</sub></p>
 
 ### Researcher
 
@@ -71,13 +78,9 @@ Made for the review chapter of a thesis, or for a full review paper. Every selec
 
 It researches first and then writes. Your article comes with an Abstract, Introduction, Related Work, Methodology, Results, Discussion, Conclusion and References. Open it in the editor and change anything yourself, or select any part and ask the AI to improve the writing, simplify it, make it sound more human, rewrite it for clarity, expand it, shorten it, change the tone or translate it.
 
-<img src=".github/assets/readme/article-editor.png" alt="The article editor with a journal template, a citation style and the Ask AI panel open" width="100%">
+<img src=".github/assets/readme/article-editor.png" alt="The article editor with a journal template, a citation style and the list of sections" width="100%">
 
-<p align="center"><sub>The article editor, here with the Elsevier template, APA citations and the Ask AI panel.</sub></p>
-
-### AI Assistant
-
-For quick questions. Ask anything and get a short answer with citations from the strongest papers, then keep the conversation going.
+<p align="center"><sub>The article editor, here with the IEEE template and IEEE citations.</sub></p>
 
 ## How it works
 
