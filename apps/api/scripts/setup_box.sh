@@ -7,6 +7,17 @@ home=/opt/fiberarticle-box
 here="$(cd "$(dirname "$0")" && pwd)"
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 
+# A small server gets room on disk to fall back on, so that a heavy job slows
+# it down for a moment instead of ending the database or the website.
+if [ "$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)" -lt 3500 ] \
+  && [ "$(awk '/SwapTotal/{print $2}' /proc/meminfo)" = 0 ] && [ ! -e /swapfile ]; then
+  as_root fallocate -l 3G /swapfile
+  as_root chmod 600 /swapfile
+  as_root mkswap -q /swapfile
+  as_root swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | as_root tee -a /etc/fstab >/dev/null
+fi
+
 if ! command -v bwrap >/dev/null; then
   as_root apt-get update -qq
   as_root apt-get install -y -qq bubblewrap fonts-dejavu-core

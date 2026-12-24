@@ -21,6 +21,7 @@ import re
 import shutil
 import sys
 import threading
+import uuid
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,7 @@ from pathlib import Path
 from config import get_settings
 from db import execute, fetch_all, fetch_one, jsonb
 from harness.words import clip, outside
+from util.memory import end_me_first, spare, watch
 
 logger = logging.getLogger("fiberarticle.files")
 
@@ -403,6 +405,7 @@ def _read(row: dict) -> Read:
 def read_one(job: str) -> None:
     """The whole life of the reading process: python -m harness.files JOB"""
     row = json.loads(job)
+    end_me_first()
     try:
         import resource
 
@@ -411,7 +414,11 @@ def read_one(job: str) -> None:
         pass
     out: dict
     try:
-        found = _read(row)
+        if row.get("spoken"):
+            said, _ = _listen(str(folder(row["id"]) / "original"))
+            found = Read(" ".join(words for _, words in said))
+        else:
+            found = _read(row)
         text = found.text.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
         out = {"text": text[:_MOST_TEXT], "facts": found.facts or {}}
     except Unreadable as exc:
@@ -421,8 +428,11 @@ def read_one(job: str) -> None:
     (folder(row["id"]) / "read.json").write_text(json.dumps(out), encoding="utf-8")
 
 
-async def _read_apart(row: dict) -> dict:
-    job = json.dumps({"id": str(row["id"]), "name": row["name"], "kind": row["kind"]})
+async def _read_apart(row: dict, spoken: bool = False) -> dict:
+    memory = spare(_READING_MEMORY)
+    if memory < 200 * MB:
+        return {"error": "Our server is too busy to read this right now. Attach it again in a few minutes."}
+    job = json.dumps({"id": str(row["id"]), "name": row["name"], "kind": row["kind"], "spoken": spoken})
     result = folder(str(row["id"])) / "read.json"
     result.unlink(missing_ok=True)
     process = await asyncio.create_subprocess_exec(
@@ -430,6 +440,9 @@ async def _read_apart(row: dict) -> dict:
         cwd=Path(__file__).resolve().parent.parent,
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
     )
+    # The limit in the process itself also counts what is only reserved, so it
+    # is a wide one. This looks at what is really used.
+    guard = asyncio.create_task(watch(process.pid, memory))
     try:
         async with asyncio.timeout(_READING_SECONDS):
             _, told = await process.communicate()
@@ -439,16 +452,21 @@ async def _read_apart(row: dict) -> dict:
         if isinstance(exc, TimeoutError):
             return {"error": "Reading this file took too long. Split it into smaller parts."}
         raise
+    finally:
+        guard.cancel()
     if not result.exists():
         # Stopped by the system, most often for its memory.
         logger.error("reading file %s ended with %s: %s", row["id"], process.returncode, told.decode("utf-8", "replace")[-800:])
+        if process.returncode == -9:
+            return {"error": "Our server is too busy to read this right now: it needs more memory than is free. Try a smaller part, or later."}
         return {"error": "This file could not be read. Split it, or save it as PDF or text and attach it again."}
     out = json.loads(await asyncio.to_thread(result.read_text, encoding="utf-8"))
     result.unlink(missing_ok=True)
     return out
 
 
-_readers = asyncio.Semaphore(2)
+# Side by side only where there is room for two.
+_readers = asyncio.Semaphore(2 if spare(4096 * MB) >= 3072 * MB else 1)
 _reading: dict[str, asyncio.Task] = {}
 
 
@@ -509,12 +527,22 @@ async def discard(file_ids: list[str]) -> None:
 
 
 async def write_down(data: bytes) -> str:
-    """What someone said into the microphone."""
+    """What someone said into the microphone. Also in a process of its own:
+    the ears take more memory than the rest of the API together."""
+    here = folder(str(uuid.uuid4()))
+    here.mkdir(parents=True)
     try:
-        said, _ = await asyncio.to_thread(_listen, io.BytesIO(data))
-    except Exception as exc:
-        raise Unreadable("We could not hear anything in that recording. Try again.") from exc
-    return " ".join(words for _, words in said)
+        await asyncio.to_thread((here / "original").write_bytes, data)
+        found = await _read_apart({"id": here.name, "name": "voice", "kind": "audio"}, spoken=True)
+    finally:
+        await asyncio.to_thread(shutil.rmtree, here, ignore_errors=True)
+    if "error" in found:
+        busy = "too busy" in found["error"]
+        raise Unreadable(
+            "Our server is too busy to listen right now. Try again in a few minutes." if busy
+            else "We could not hear anything in that recording. Try again."
+        )
+    return found["text"]
 
 
 # ------------------------------------------------------------ for the model

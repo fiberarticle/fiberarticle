@@ -22,12 +22,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from config import get_settings
+from util.memory import spare, used
 from util.safe_http import is_public_ip, public_ips
 
 logger = logging.getLogger("fiberarticle.sandbox")
 
 MB = 1024 * 1024
+# At most, and never more than the machine has free (util/memory.py).
 MEMORY = 2 * 1024 * MB
+_LEAST_MEMORY = 150 * MB
 SPACE = 1024 * MB
 _ONE_FILE = 500 * MB
 _PROGRAMS = 200
@@ -214,6 +217,8 @@ import resource
 def cap(what, most):
     resource.setrlimit(what, (most, most))
 cap(resource.RLIMIT_NPROC, PROGRAMS); cap(resource.RLIMIT_FSIZE, ONE_FILE); cap(resource.RLIMIT_CORE, 0)
+try: open("/proc/self/oom_score_adj", "w").write("1000")
+except OSError: pass
 os.execv("/bin/bash", ["bash", "-o", "pipefail", "-c", sys.argv[1]])
 """
 
@@ -285,19 +290,6 @@ def _family(root: int) -> list[int]:
     return found
 
 
-def _memory(pids: list[int]) -> int:
-    page, total = os.sysconf("SC_PAGE_SIZE"), 0
-    for pid in pids:
-        try:
-            with open(f"/proc/{pid}/statm") as f:
-                facts = f.read().split()
-            # Shared pages are counted once per program otherwise.
-            total += (int(facts[1]) - int(facts[2])) * page
-        except (OSError, IndexError, ValueError):
-            continue
-    return total
-
-
 def _space(work: Path) -> int:
     total = 0
     for folder, _, names in os.walk(work, followlinks=False):
@@ -339,6 +331,9 @@ async def run(session_id: str, command: str, seconds: int, tell=None) -> Done:
 
 
 async def _run(work: Path, command: str, seconds: int, tell=None) -> Done:
+    memory = spare(MEMORY)
+    if memory < _LEAST_MEMORY:
+        return Done(None, "", "The server is too busy to run code right now. Try again in a few minutes.")
     with tempfile.TemporaryDirectory(prefix="door-") as hall:
         door = Path(hall) / "s"
         server = await asyncio.start_unix_server(_door, str(door))
@@ -387,8 +382,8 @@ async def _run(work: Path, command: str, seconds: int, tell=None) -> Done:
                 pids = await asyncio.to_thread(_family, process.pid)
                 if loop.time() > end:
                     kill(f"Stopped after {seconds} seconds.")
-                elif await asyncio.to_thread(_memory, pids) > MEMORY:
-                    kill(f"Stopped: it used more than {MEMORY // MB // 1024} GB of memory.")
+                elif await asyncio.to_thread(used, pids) > memory:
+                    kill(f"Stopped: it used more than {memory // MB} MB of memory, which is all there is.")
                 elif tick % 5 == 0 and await asyncio.to_thread(_space, work) > SPACE:
                     kill("Stopped: the workspace is full (1 GB). Delete what is not needed.")
 

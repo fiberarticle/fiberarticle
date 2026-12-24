@@ -101,3 +101,15 @@ def test_paths():
     with pytest.raises(sandbox.Outside):
         sandbox.workspace("../../etc")
     assert issubclass(ToolError, Exception)
+
+
+def test_no_more_memory_than_there_is(monkeypatch, tmp_path):
+    from util import memory
+
+    free = tmp_path / "meminfo"
+    free.write_text("MemTotal: 977000 kB\nMemAvailable: 430000 kB\nSwapFree: 0 kB\n")
+    monkeypatch.setattr("builtins.open", lambda path, *a, _open=open, **k: _open(free if path == "/proc/meminfo" else path, *a, **k))
+    assert memory.spare(2**31) == 430_000 * 1024 - 120 * memory.MB and memory.spare(1000) == 1000
+    free.write_text("MemTotal: 977000 kB\nMemAvailable: 90000 kB\n")
+    assert memory.spare(2**31) == 0
+    assert "too busy" in asyncio.run(sandbox._run(tmp_path, "true", 5)).stopped
