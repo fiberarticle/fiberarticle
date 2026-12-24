@@ -29,6 +29,14 @@ export function middleware(request: NextRequest) {
     !getSessionCookie(request)
   ) {
     const url = new URL("/sign-in", request.url);
+    // Behind the proxy the server knows itself only as localhost. The address
+    // the visitor typed is in the request.
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+    if (host) {
+      const [name, port = ""] = host.split(":");
+      url.hostname = name;
+      url.port = port;
+    }
     url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
   }
