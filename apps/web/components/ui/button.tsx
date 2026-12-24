@@ -82,7 +82,8 @@ function Button({
     // high contrast gray there is a light silver. On our light theme the same
     // button turned near black, so these buttons always take Radix's own
     // dark colour scale (Radix's .dark-theme class). Dark theme is unchanged.
-    (v === "secondary" || v === "outline") && "dark-theme",
+    // Not while disabled: that scale's disabled button is a black one.
+    (v === "secondary" || v === "outline") && (!disabled || loading) && "dark-theme",
     className
   );
 

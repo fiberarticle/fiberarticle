@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from harness import connectors
-from harness.tools.base import Context, Result, ToolError, clip, outside, tool
+from harness.tools.base import Context, Label, Result, ToolError, clip, outside, tool
 
 
 async def _tool(ctx: Context, service: str, name: str) -> tuple[str, dict]:
@@ -47,7 +47,7 @@ class UseConnector(BaseModel):
     service: str = Field(description="For example notion.")
     tool: str
     arguments: dict[str, Any] = Field(default_factory=dict, description="As its guide says.")
-    purpose: str = Field(min_length=3, max_length=100, description="What this does, for the user, such as: Search your notes on nursing.")
+    purpose: Label = Field(description="What this does, for the user, such as: Search your notes on nursing.")
 
 
 async def _writes(ctx: Context, a: UseConnector) -> dict | None:

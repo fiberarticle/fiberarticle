@@ -8,6 +8,7 @@ web pages shown, but nothing runs.
 import asyncio
 import difflib
 import mimetypes
+import re
 from pathlib import PurePosixPath
 
 from pydantic import BaseModel, Field
@@ -15,7 +16,7 @@ from pydantic import BaseModel, Field
 from db import fetch_all
 from harness import sandbox
 from harness.files import folder, picture_facts
-from harness.tools.base import Context, Result, ToolError, clip, outside, tool
+from harness.tools.base import Context, Label, Result, ToolError, clip, outside, tool
 
 _PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 _READABLE = 2 * 1024 * 1024
@@ -147,7 +148,7 @@ async def list_workspace(ctx: Context, a: ListWorkspace) -> Result:
 
 class RunCommand(BaseModel):
     command: str = Field(min_length=1, max_length=20_000, description="A bash command. Several lines are fine.")
-    purpose: str = Field(min_length=3, max_length=100, description="What it does, for the user, such as: Draw the accuracy chart.")
+    purpose: Label = Field(description="What it does, for the user, such as: Draw the accuracy chart.")
     seconds: int = Field(default=120, ge=1, le=900, description="Stop it after this long.")
 
 
@@ -180,12 +181,12 @@ async def _bring_files(ctx: Context) -> list[str]:
 
 @tool(
     "run_command",
-    """Run a command in the workspace, a Linux box where these are installed: Python (numpy, pandas, geopandas, matplotlib, seaborn, scipy,
-    scikit-learn, statsmodels, sympy, networkx, Pillow, openpyxl, python-docx) and Node. pip install and npm install
-    work; no other network does. The user's attached files are in files/. For any map
-    use geopandas with /maps/india-states.geojson (columns name, kind) or /maps/world.geojson (name, iso3,
-    continent); /maps/README.txt has an example. Save figures as PNG files instead of
-    showing them. A program that waits for input or never ends is stopped.""",
+    """Run a command in the workspace, a Linux box with Python (numpy, pandas, geopandas, matplotlib, seaborn, scipy,
+    scikit-learn, statsmodels, sympy, networkx, Pillow, openpyxl, python-docx) and Node. pip and npm install work, no
+    other network does. The user's files are in files/. Maps: geopandas with /maps/india-states.geojson (name, kind)
+    or /maps/world.geojson (name, iso3, continent), example in /maps/README.txt. Save figures as PNG. Write programs
+    longer than a line with write_file and run the file: quotation marks inside python -c break. A program that waits
+    for input or never ends is stopped.""",
     RunCommand,
     lambda a: a.purpose,
     changes=True,
@@ -209,6 +210,11 @@ async def run_command(ctx: Context, a: RunCommand) -> Result:
         lines.append(f"Attached files copied in: {', '.join(brought)}")
     if output:
         lines.append(outside(output, "the command"))
+    if done.code and re.search(r"unexpected EOF while looking for matching|syntax error near unexpected token", done.output):
+        lines.append(
+            "The quotation marks inside the command broke it. Save the program with write_file, for example as draw.py, "
+            "then run: python3 draw.py"
+        )
     if "/maps/" in done.output and "No such file" in done.output:
         lines.append("In /maps there are only india-states.geojson, world.geojson and README.txt. Use those and run it again.")
     if changed:
@@ -268,7 +274,7 @@ async def look_at_picture(ctx: Context, a: LookAt) -> Result:
 
 class ShowResult(BaseModel):
     path: str = Field(min_length=1, max_length=300, description="A file, or a folder to give as a ZIP.")
-    title: str = Field(min_length=1, max_length=120)
+    title: Label
 
 
 @tool(

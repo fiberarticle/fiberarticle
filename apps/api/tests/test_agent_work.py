@@ -176,3 +176,14 @@ async def test_a_forgotten_figure_is_saved(world):
     fine = "import matplotlib.pyplot as p; f, a = p.subplots(); a.text(.5, .5, 'hi'); f.savefig('b.png')"
     assert (await sandbox.run(world.session, f'python3 -c "{fine}"', 40)).code == 0
     await sandbox.discard(world.session)
+
+
+@in_box
+@in_world
+async def test_small_slips_do_not_stop_the_work(world):
+    ctx = await context(world)
+    done = await work.run_command(ctx, work.RunCommand(command="echo fine", purpose="Draw " + "a very long label " * 20))
+    assert "fine" in done.text and len(work.RunCommand(command="x", purpose="y" * 300).purpose) == 100
+    broken = await work.run_command(ctx, work.RunCommand(command='python3 -c "print(\'a\')', purpose="Broken quotes"))
+    assert broken.error and "write_file" in broken.text
+    await sandbox.discard(world.session)

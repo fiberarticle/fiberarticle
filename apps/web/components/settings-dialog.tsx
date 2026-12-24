@@ -219,6 +219,9 @@ function PreferencesPanel() {
   );
 }
 
+/** Where Ollama listens unless it was told otherwise. */
+const OLLAMA_URL = "http://localhost:11434/v1";
+
 function LlmPanel() {
   const [config, setConfig] = React.useState<LlmConfig | null>(null);
   const [mode, setMode] = React.useState<LlmMode>("fiberarticle_ai");
@@ -254,10 +257,36 @@ function LlmPanel() {
   const keySaved =
     !!config?.has_key && (!config.provider || config.provider === provider);
 
+  /** Each option shows what was saved for it, never what another one left. */
+  function choose(next: LlmMode) {
+    if (next === mode) return;
+    const mine = config?.mode === next ? config : null;
+    setMode(next);
+    setSaved(false);
+    setError(null);
+    setApiKey("");
+    if (next === "local") {
+      setModel(mine?.model ?? "");
+      setBaseUrl(mine?.base_url ?? OLLAMA_URL);
+    } else if (next === "byok") {
+      const own = mine?.provider ?? provider;
+      setProvider(own);
+      setModel(mine?.model ?? defaultModels[own] ?? "");
+      setBaseUrl(mine?.base_url ?? "");
+    }
+  }
+
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setSaved(false);
+    // "Gemini 3.1 Flash Lite" is what the provider's page calls it; the
+    // provider itself only knows gemini-3.1-flash-lite.
+    const named =
+      mode === "byok" && !needsBaseUrl(provider) && /\s/.test(model.trim())
+        ? model.trim().toLowerCase().replace(/\s+/g, "-")
+        : model.trim();
+    if (named !== model) setModel(named);
 
     if (mode === "byok" && !apiKey && !keySaved) {
       setError("Enter your provider API key.");
@@ -288,7 +317,7 @@ function LlmPanel() {
           model:
             mode === "fiberarticle_ai"
               ? null
-              : model || defaultModels[provider] || null,
+              : named || defaultModels[provider] || null,
           api_key: apiKey || null,
           base_url:
             mode === "local" || (mode === "byok" && needsBaseUrl(provider))
@@ -327,7 +356,7 @@ function LlmPanel() {
             <button
               key={m.value}
               type="button"
-              onClick={() => setMode(m.value)}
+              onClick={() => choose(m.value)}
               className={cn(
                 "flex cursor-pointer flex-col gap-1 rounded-2xl border p-3.5 text-left transition-colors",
                 selected
@@ -453,9 +482,7 @@ function LlmPanel() {
 
       {mode === "local" && (
         <>
-          <Field
-            label="Endpoint base URL"
-          >
+          <Field label="Endpoint base URL">
             <Input
               placeholder="http://localhost:11434/v1"
               value={baseUrl}

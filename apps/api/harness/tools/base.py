@@ -3,9 +3,9 @@
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator, Field
 
 from harness import store
 from harness.words import clip, outside  # noqa: F401, for the tools
@@ -92,6 +92,14 @@ class Context:
             },
         )
 
+
+def _cut(value: Any) -> Any:
+    return value[:100].rstrip() if isinstance(value, str) else value
+
+
+# A line for the screen. A few letters too many are cut off, never a reason to
+# refuse the work itself.
+Label = Annotated[str, BeforeValidator(_cut), Field(min_length=1, max_length=100)]
 
 Run = Callable[[Context, Any], Awaitable["Result | str"]]
 
