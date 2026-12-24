@@ -17,7 +17,13 @@ class Settings(BaseSettings):
     # Fast, non-reasoning model used when the user turns max reasoning off.
     fiberarticle_ai_fast_model: str = ""
 
-    contact_email: str = "noreply@fiberarticle.com"
+    # Lets people type a model address on this machine or its private network,
+    # such as Ollama on localhost. Only for a copy of the app you run for
+    # yourself. Never on a server other people use: they could reach whatever
+    # else runs there.
+    allow_private_model_addresses: bool = False
+
+    contact_email: str = "admin@fiberarticle.com"
 
     # Razorpay. The key pair decides test or live mode by its prefix
     # (rzp_test_ / rzp_live_); the webhook secret is the one typed into the
@@ -78,6 +84,31 @@ class Settings(BaseSettings):
     # in development signs its calls as our own app, so a dev machine adds
     # MARKETPLACE_CLIENT_ID here. Never add anything in production.
     marketplace_webhook_extra_app_ids: str = ""
+
+    # The agent (harness/). What people attach is kept in this folder, which is
+    # never committed; a relative path starts at apps/api. Speech is written
+    # down on this server by a Whisper model of this size (tiny, base, small).
+    files_dir: str = "data/files"
+    speech_model: str = "base"
+    # The box where the agent's code runs (harness/sandbox.py). It needs
+    # bubblewrap on the server; without it no code runs. These folders hold the
+    # Python (a venv) and the Node the box offers, made by scripts/setup_box.sh.
+    # Where they are missing, the system's own are used.
+    sandbox_python: str = "/opt/fiberarticle-box/python"
+    sandbox_node: str = "/opt/fiberarticle-box/node"
+    # Only where the server itself reaches the internet through a proxy.
+    sandbox_proxy: str = ""
+    sandbox_certificates: str = ""
+    # One message may take this many steps, and with the managed model this many
+    # tokens, sent and received.
+    agent_steps: int = 60
+    agent_tokens: int = 2_000_000
+    # What the managed model can do, when LiteLLM does not know it: how many
+    # tokens it holds, and whether it can see pictures.
+    fiberarticle_ai_context: int = 0
+    fiberarticle_ai_sees_images: bool | None = None
+    # Its levels of thinking, for example "low,medium,high".
+    fiberarticle_ai_efforts: str = ""
 
     # The journal finder (routers/journals.py). The folder is filled by
     # scripts/build_journal_index.py and never committed; a relative path

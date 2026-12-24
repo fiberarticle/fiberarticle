@@ -19,6 +19,8 @@ import {
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { MODEL_CHANGED } from "@/components/model-bridge";
+import { LocalSetup, TestModel } from "@/components/model-check";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Input } from "@/components/ui/input";
@@ -300,6 +302,7 @@ function LlmPanel() {
       if (updated.base_url) setBaseUrl(updated.base_url);
       setApiKey("");
       setSaved(true);
+      window.dispatchEvent(new Event(MODEL_CHANGED));
     } catch (e) {
       setError(
         e instanceof ApiError ? e.message : "The Fiberarticle API is unreachable."
@@ -452,7 +455,6 @@ function LlmPanel() {
         <>
           <Field
             label="Endpoint base URL"
-            hint="The endpoint must be reachable from the Fiberarticle API server, not just from your browser."
           >
             <Input
               placeholder="http://localhost:11434/v1"
@@ -461,9 +463,10 @@ function LlmPanel() {
               className="max-w-sm"
             />
           </Field>
+          <LocalSetup baseUrl={baseUrl} onPick={setModel} />
           <Field label="Model">
             <Input
-              placeholder="llama3.1:8b"
+              placeholder="qwen3:8b"
               value={model}
               onChange={(e) => setModel(e.target.value)}
               className="max-w-sm"
@@ -524,6 +527,10 @@ function LlmPanel() {
 
       {error && <Callout tone="error">{error}</Callout>}
       {saved && <Callout tone="success">LLM configuration saved.</Callout>}
+      {/* Only for what is saved: an unsaved change would test the old model. */}
+      {config?.mode === mode && mode !== "fiberarticle_ai" && config.model === model && (config.base_url ?? "") === baseUrl && (
+        <TestModel slow={mode === "local"} />
+      )}
 
       <div className="flex justify-end">
         <Button type="submit" loading={pending}>

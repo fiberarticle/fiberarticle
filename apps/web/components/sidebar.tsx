@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CreditCard,
   HatGlasses,
+  MessagesSquare,
   Lock,
   LogOut,
   Mail,
@@ -38,13 +39,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
+import { MatrixLoader } from "@/components/ui/matrix-loader";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import type { AgentSession } from "@/lib/agent";
 import { apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import type {
@@ -60,7 +62,7 @@ const OPEN_SECTIONS_KEY = "fa-sidebar-open";
 // lives on the feature's own page, reached through the More link.
 const MAX_VISIBLE_ITEMS = 3;
 
-type SectionKey = "researcher" | "review" | "writer" | "assistant" | "extract";
+type SectionKey = "agent" | "researcher" | "review" | "writer" | "assistant" | "extract";
 
 interface HistoryItem {
   id: string;
@@ -114,6 +116,25 @@ const runsSection = (
   pin: (id, pinned) => patch(`/v1/runs/${id}`, { pinned }),
   remove: (id) => apiFetch(`/v1/runs/${id}`, { method: "DELETE" }),
 });
+
+/** One chat that does everything (lib/agent-access.ts says for whom). */
+const AGENT: SectionDef = {
+  key: "agent",
+  label: "Agent",
+  icon: MessagesSquare,
+  accent: "#1f9e8f",
+  landing: "/agent",
+  load: async () =>
+    (await apiFetch<AgentSession[]>("/v1/agent/sessions")).map((s) => ({
+      id: s.id,
+      title: s.title,
+      pinned: s.pinned,
+      href: `/agent/${s.id}`,
+    })),
+  rename: (id, title) => patch(`/v1/agent/sessions/${id}`, { title }),
+  pin: (id, pinned) => patch(`/v1/agent/sessions/${id}`, { pinned }),
+  remove: (id) => apiFetch(`/v1/agent/sessions/${id}`, { method: "DELETE" }),
+};
 
 // Accents match the dashboard agent fan (components/agent-composer.tsx).
 const SECTIONS: SectionDef[] = [
@@ -437,8 +458,7 @@ function Section({
         <div className="ml-4 flex flex-col gap-0.5 border-l border-border py-1 pl-2">
           {!loaded ? (
             <div className="flex flex-col gap-1 px-2 py-1">
-              <Skeleton className="h-4 w-5/6" />
-              <Skeleton className="h-4 w-2/3" />
+              <MatrixLoader label="Loading" className="my-1 text-muted-foreground" />
             </div>
           ) : items.length === 0 ? (
             <p className="px-2 py-1.5 text-xs text-muted-foreground/70">
@@ -476,6 +496,7 @@ export function Sidebar({
   userName,
   userEmail,
   isAdmin = false,
+  agent = false,
   locked = false,
 }: {
   userName: string;
@@ -483,6 +504,8 @@ export function Sidebar({
   /** Shows the Admin entry in the account menu. Cosmetic only: the page and
       the API both check the role again on the server. */
   isAdmin?: boolean;
+  /** Shows the agent, and makes it what New Task opens. */
+  agent?: boolean;
   /** The account has not paid: the features show a lock and no history is
       fetched (the API would refuse it). The layout shows the unlock page. */
   locked?: boolean;
@@ -545,18 +568,24 @@ export function Sidebar({
     });
   }
 
+  const home = agent && !locked ? "/agent" : "/dashboard";
+  const sections = React.useMemo(
+    () => (agent ? [AGENT, ...SECTIONS] : SECTIONS),
+    [agent]
+  );
+
   const loadAll = React.useCallback(async () => {
-    const results = await Promise.allSettled(SECTIONS.map((s) => s.load()));
+    const results = await Promise.allSettled(sections.map((s) => s.load()));
     setHistory((prev) => {
       const next = { ...prev };
       results.forEach((result, i) => {
         if (result.status === "fulfilled") {
-          next[SECTIONS[i].key] = result.value;
+          next[sections[i].key] = result.value;
         }
       });
       return next;
     });
-  }, []);
+  }, [sections]);
 
   // Refresh on navigation (new items appear right after they are created)
   // and on a slow poll (background AI titles land without a reload).
@@ -593,7 +622,7 @@ export function Sidebar({
   // Shared between the desktop rail and the phone drawer.
   const sectionsNav = (
     <nav className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
-      {SECTIONS.map((section) => (
+      {sections.map((section) => (
         <Section
           key={section.key}
           def={section}
@@ -701,7 +730,7 @@ export function Sidebar({
           <Menu />
         </Button>
         <Wordmark href="/dashboard" />
-        <Link href="/dashboard" aria-label="New Task">
+        <Link href={home} aria-label="New Task">
           <Button size="icon-sm">
             <SquarePen />
           </Button>
@@ -726,8 +755,10 @@ export function Sidebar({
         />
         <aside
           className={cn(
-            "absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col justify-between bg-sidebar shadow-[8px_0_40px_rgba(0,0,0,0.25)] transition-transform duration-200 ease-out",
-            mobileOpen ? "translate-x-0" : "-translate-x-full"
+            "absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col justify-between bg-sidebar transition-transform duration-200 ease-out",
+            mobileOpen
+              ? "translate-x-0 shadow-[8px_0_40px_rgba(0,0,0,0.25)]"
+              : "-translate-x-full"
           )}
         >
           <div className="flex min-h-0 flex-1 flex-col gap-4 px-3 py-4">
@@ -744,7 +775,7 @@ export function Sidebar({
                 <X />
               </Button>
             </div>
-            <Link href="/dashboard">
+            <Link href={home}>
               <Button className="w-full justify-start">
                 <SquarePen />
                 New Task
@@ -806,7 +837,7 @@ export function Sidebar({
             )}
           </div>
 
-          <Link href="/dashboard" className={cn(collapsed && "mx-auto")}>
+          <Link href={home} className={cn(collapsed && "mx-auto")}>
             {collapsed ? (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -826,7 +857,7 @@ export function Sidebar({
 
           {collapsed ? (
             <nav className="flex flex-col items-center gap-0.5">
-              {SECTIONS.map((section) => {
+              {sections.map((section) => {
                 const Icon = section.icon;
                 const active =
                   pathname === section.landing ||

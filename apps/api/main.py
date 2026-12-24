@@ -14,9 +14,12 @@ from db import close_pool, open_pool
 from db import execute
 from journals.public import PublicFinder
 from rag.embeddings import _get_model
+from harness import runner as agent_runner
 from routers import (
     admin,
+    agent,
     billing,
+    bridge,
     chats,
     citations,
     documents,
@@ -80,6 +83,9 @@ async def lifespan(app: FastAPI):
         WHERE status = 'running'
         """
     )
+    # The agent goes on with what it was doing. After the lines above, so it
+    # finds an interrupted run marked as such and resumes it.
+    await agent_runner.pick_up()
     # Microsoft Marketplace: re-read every subscription now and then, so a
     # webhook call missed while the API or the database was down still lands.
     reconcile = (
@@ -95,6 +101,7 @@ async def lifespan(app: FastAPI):
         else None
     )
     yield
+    await agent_runner.shut_down()
     if sweeper is not None:
         sweeper.cancel()
     if reconcile is not None:
@@ -143,6 +150,8 @@ app.include_router(runs.router)
 app.include_router(papers.router)
 app.include_router(documents.router)
 app.include_router(chats.router)
+app.include_router(agent.router)
+app.include_router(bridge.router)
 app.include_router(extractions.router)
 app.include_router(citations.router)
 app.include_router(journals.router)

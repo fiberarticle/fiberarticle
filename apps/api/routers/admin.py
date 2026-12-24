@@ -21,16 +21,24 @@ sides by hand: Postgres will not cascade across that boundary for us.
 "user" is a reserved word in Postgres, so it is quoted everywhere below.
 """
 
+import asyncio
 import re
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
+import httpx
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 import billing
+from app_settings import AppSettings, app_settings
+from app_settings import save as save_app_settings
+from config import get_settings
 from db import execute, fetch_all, fetch_one, get_pool
-from llm.client import azure_openai_base
+from harness import runner
+from llm.client import LlmNotConfigured, azure_openai_base, managed_llm
+from llm.trial import Trial, try_out
 from models import CAPS, LlmMode
 from security import AdminUser
 
@@ -530,6 +538,47 @@ async def sign_out_user(user_id: str, admin_id: str = AdminUser) -> Ok:
     return Ok(message="Signed out of every device")
 
 
+class AppSettingsOut(AppSettings):
+    # What the provider of Fiberarticle AI offers, to pick from.
+    offered: list[str] = []
+    provider: str = ""
+
+
+@router.get("/settings", response_model=AppSettingsOut)
+async def get_app_settings(admin_id: str = AdminUser) -> AppSettingsOut:
+    env = get_settings()
+    offered: list[str] = []
+    try:
+        headers = {"Authorization": f"Bearer {env.fiberarticle_ai_api_key}"} if env.fiberarticle_ai_api_key else {}
+        async with httpx.AsyncClient(timeout=6) as client:
+            got = await client.get(env.fiberarticle_ai_base_url.rstrip("/") + "/models", headers=headers)
+        offered = sorted(str(m["id"]) for m in got.json().get("data", []))[:2000]
+    except Exception:
+        # The name can still be typed.
+        pass
+    return AppSettingsOut(
+        **(await app_settings()).model_dump(), offered=offered, provider=urlsplit(env.fiberarticle_ai_base_url).hostname or ""
+    )
+
+
+@router.put("/settings", response_model=Ok)
+async def put_app_settings(body: AppSettings, admin_id: str = AdminUser) -> Ok:
+    await save_app_settings(body)
+    return Ok(message="Saved. It counts from the next message on.")
+
+
+@router.post("/settings/test", response_model=Trial)
+async def test_app_settings(admin_id: str = AdminUser) -> Trial:
+    """The saved Fiberarticle AI model, with a real small task."""
+    try:
+        async with asyncio.timeout(100):
+            return await try_out(await managed_llm(reasoning=True))
+    except LlmNotConfigured as exc:
+        raise HTTPException(409, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, runner.reason(exc))
+
+
 @router.delete("/users/{user_id}", response_model=Ok)
 async def delete_user(user_id: str, admin_id: str = AdminUser) -> Ok:
     """
@@ -564,6 +613,7 @@ async def delete_user(user_id: str, admin_id: str = AdminUser) -> Ok:
             await conn.execute('DELETE FROM "session" WHERE "userId" = %s', (user_id,))
             await conn.execute('DELETE FROM "account" WHERE "userId" = %s', (user_id,))
             await conn.execute('DELETE FROM "user" WHERE id = %s', (user_id,))
+    await runner.forget_user(user_id)
     billing._stop_subscriptions_later(user_id)
 
     return Ok(message="Account and all of its work deleted")

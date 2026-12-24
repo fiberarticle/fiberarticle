@@ -2,7 +2,8 @@ import * as React from "react";
 import {
   Button as RadixButton,
   IconButton as RadixIconButton,
-} from "@radix-ui/themes";
+} from "@/components/ui/busy-button";
+import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { cn } from "@/lib/utils";
 
 /*
@@ -95,8 +96,10 @@ function Button({
           classes
         )}
         disabled={disabled || loading}
+        aria-busy={loading || undefined}
         {...props}
       >
+        {loading && <MatrixLoader variant="orbit" label="Loading" />}
         {children}
       </button>
     );

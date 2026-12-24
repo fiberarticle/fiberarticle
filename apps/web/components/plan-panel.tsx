@@ -9,7 +9,7 @@ import { REFUND_URL, TERMS_URL } from "@/components/paywall";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading } from "@/components/ui/matrix-loader";
 import { FINDER_URL, formatRupees, yearlySaving } from "@/lib/access";
 import { apiFetch, ApiError } from "@/lib/api";
 import { AZURE_PORTAL_URL, marketplaceLockReason } from "@/lib/marketplace";
@@ -99,11 +99,7 @@ export function PlanPanel() {
   if (error) return <Callout tone="error">{error}</Callout>;
   if (!status) {
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-4 w-2/3" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
+      <Loading label="Loading your plan" className="h-24" />
     );
   }
 

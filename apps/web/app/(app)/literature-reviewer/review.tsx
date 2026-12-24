@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading } from "@/components/ui/matrix-loader";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, ApiError } from "@/lib/api";
@@ -268,10 +268,7 @@ export function Review() {
           Your literature reviews
         </h2>
         {reviews === null ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-16 w-full rounded-2xl" />
-            <Skeleton className="h-16 w-full rounded-2xl" />
-          </div>
+          <Loading label="Loading your reviews" className="h-34" />
         ) : reviews.length === 0 ? (
           <Card className="flex flex-col items-center gap-2 p-8 text-center">
             <ClipboardCheck className="size-6 text-muted-foreground" />

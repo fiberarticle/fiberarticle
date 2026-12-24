@@ -28,12 +28,12 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ExternalLink,
-  Loader2,
   Mail,
   Send,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { Callout } from "@/components/ui/callout";
 import { Input } from "@/components/ui/input";
 import type { CampaignSummary } from "@/lib/emails/catalog";
@@ -246,7 +246,7 @@ export function SendEmailView({ campaigns }: { campaigns: CampaignSummary[] }) {
           <Button type="submit" disabled={!valid || sending || !chosen}>
             {sending ? (
               <>
-                <Loader2 className="animate-spin" /> Sending
+                <MatrixLoader variant="orbit" /> Sending
               </>
             ) : (
               <>
@@ -290,7 +290,7 @@ export function SendEmailView({ campaigns }: { campaigns: CampaignSummary[] }) {
           <div className="relative h-[38rem] bg-[#f1ebe2] lg:h-[46rem]">
             {preview.kind === "loading" ? (
               <p className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-[#6e675e]">
-                <Loader2 className="size-4 animate-spin" /> Rendering
+                <MatrixLoader /> Rendering
               </p>
             ) : null}
             {preview.kind === "error" ? (

@@ -22,3 +22,9 @@ reportlab==4.4.4
 posthog==8.2.1
 opentelemetry-sdk==1.45.2
 opentelemetry-exporter-otlp-proto-http==1.45.2
+# The agent: Word, Excel, PowerPoint, pictures, sound and video people attach.
+openpyxl==3.1.5
+python-pptx==1.0.2
+pillow>=12.0
+av>=16.0
+faster-whisper==1.2.1

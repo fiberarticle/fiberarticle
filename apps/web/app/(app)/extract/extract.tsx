@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading } from "@/components/ui/matrix-loader";
 import {
   Tooltip,
   TooltipContent,
@@ -293,7 +293,7 @@ export function Extract({ tableId }: { tableId?: string }) {
         )}
 
         {extractions === null ? (
-          <Skeleton className="h-24 w-full rounded-2xl" />
+          <Loading label="Loading your tables" className="h-24" />
         ) : extractions.length === 0 && !wizardOpen ? (
           <Card className="flex flex-col items-center gap-2 border-dashed bg-transparent p-10 text-center shadow-none">
             <ExtractArt className="w-36" />

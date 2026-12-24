@@ -8,7 +8,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading } from "@/components/ui/matrix-loader";
 import { apiFetch } from "@/lib/api";
 import type { CitationStyle } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -89,11 +89,7 @@ export function StylePicker({
           }}
         >
           {loading && styles.length === 0 && (
-            <div className="flex flex-col gap-1.5 p-1">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-2/3" />
-            </div>
+            <Loading label="Loading styles" className="h-26" />
           )}
           {!loading && styles.length === 0 && (
             <p className="p-3 text-sm text-muted-foreground">

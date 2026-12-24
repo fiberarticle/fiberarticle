@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Theme } from "@radix-ui/themes";
+import { Theme } from "@radix-ui/themes";
+import { Button } from "@/components/ui/busy-button";
 import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";

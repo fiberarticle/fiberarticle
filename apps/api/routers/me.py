@@ -1,4 +1,5 @@
 import json
+import asyncio
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException
@@ -8,9 +9,13 @@ import billing
 import prefs as prefs_service
 from citations.catalog import style_title
 from db import execute, fetch_all, fetch_one
-from llm.client import azure_openai_base
+from harness import runner, store
+from llm import bridge
+from llm.client import LlmNotConfigured, azure_openai_base, resolve_llm
+from llm.trial import Trial, try_out
 from models import CAPS, LlmConfigIn, LlmConfigOut, PreferencesIn, PreferencesOut
 from security import CurrentUser, encrypt_secret
+from util.safe_http import check_model_address
 
 router = APIRouter(prefix="/v1/me", tags=["me"])
 
@@ -114,6 +119,16 @@ async def export_data(user_id: str = CurrentUser) -> Response:
         "chat_messages": _rows_for_export(
             await fetch_all("SELECT * FROM chat_messages WHERE user_id = %s ORDER BY id", user_id)
         ),
+        "agent_chats": _rows_for_export(
+            await fetch_all("SELECT * FROM agent_sessions WHERE user_id = %s ORDER BY created_at", user_id)
+        ),
+        "agent_messages": _rows_for_export(
+            await fetch_all("SELECT * FROM agent_messages WHERE user_id = %s ORDER BY id", user_id)
+        ),
+        "agent_files": _rows_for_export(
+            await fetch_all("SELECT * FROM agent_files WHERE user_id = %s ORDER BY created_at", user_id)
+        ),
+        "agent_memory": await store.memory(user_id),
         "extractions": _rows_for_export(
             await fetch_all("SELECT * FROM extractions WHERE user_id = %s ORDER BY created_at", user_id)
         ),
@@ -149,6 +164,7 @@ async def delete_account_data(user_id: str = CurrentUser) -> None:
     # Cascades cover children (papers/chunks/events via runs, chunks via
     # papers, messages via conversations); the direct deletes make the
     # erasure complete even for rows without a parent.
+    await runner.forget_user(user_id)
     for query in (
         "DELETE FROM extractions WHERE user_id = %s",
         "DELETE FROM conversations WHERE user_id = %s",
@@ -193,6 +209,13 @@ async def put_llm_config(body: LlmConfigIn, user_id: str = CurrentUser) -> LlmCo
             raise HTTPException(422, "Local mode needs the endpoint base URL.")
         if not body.model:
             raise HTTPException(422, "Local mode needs a model name.")
+    # Azure was checked against Microsoft's own hosts above.
+    if body.mode == "local" or (body.mode == "byok" and body.provider == "custom"):
+        # The user's own computer is asked through their browser, not by us.
+        by_browser = body.mode == "local" and bridge.on_this_computer(body.base_url)
+        problem = None if by_browser else await check_model_address(body.base_url)
+        if problem:
+            raise HTTPException(422, problem)
 
     existing = await fetch_one(
         "SELECT encrypted_key FROM llm_config WHERE user_id = %s", user_id
@@ -231,3 +254,16 @@ async def put_llm_config(body: LlmConfigIn, user_id: str = CurrentUser) -> LlmCo
     )
     row = await fetch_one("SELECT * FROM llm_config WHERE user_id = %s", user_id)
     return _to_out(row)
+
+
+@router.post("/llm-config/test", response_model=Trial)
+async def test_llm_config(user_id: str = CurrentUser) -> Trial:
+    """A small real task for the saved model, with a tool."""
+    try:
+        llm = await resolve_llm(user_id)
+        async with asyncio.timeout(1500 if llm.mode == "local" else 90):
+            return await try_out(llm)
+    except (LlmNotConfigured, bridge.Unreached) as exc:
+        raise HTTPException(409, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, runner.reason(exc))

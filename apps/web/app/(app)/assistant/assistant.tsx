@@ -41,7 +41,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading, MatrixLoader } from "@/components/ui/matrix-loader";
 import { apiFetch, ApiError, apiUrl, getApiToken } from "@/lib/api";
 import { streamChatMessage, type SseHandle } from "@/lib/sse";
 import type { ChatMessage, ChatStep, Conversation } from "@/lib/types";
@@ -872,10 +872,10 @@ export function Assistant({ chatId }: { chatId?: string }) {
                         onOpenChange={setLiveOpen}
                       >
                         <ChainOfThoughtTrigger
-                          leftIcon={<Lightbulb />}
+                          leftIcon={<MatrixLoader size="sm" variant="twinkle" />}
                           status="active"
                         >
-                          <TextShimmer>Reasoning</TextShimmer>
+                          <TextShimmer loader={false}>Reasoning</TextShimmer>
                           <span className="ml-1.5 text-xs text-muted-foreground">
                             {liveSteps.length}{" "}
                             {liveSteps.length === 1 ? "step" : "steps"}
@@ -1098,7 +1098,7 @@ export function Assistant({ chatId }: { chatId?: string }) {
               title={starting ? "Stop response" : "Send"}
             >
               {starting ? (
-                <span className="size-3 rounded-xs bg-primary-foreground" />
+                <MatrixLoader variant="orbit" label="Starting" />
               ) : (
                 <ArrowUp />
               )}
@@ -1123,10 +1123,7 @@ export function Assistant({ chatId }: { chatId?: string }) {
           Your conversations
         </h2>
         {conversations === null ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-14 w-full rounded-2xl" />
-            <Skeleton className="h-14 w-full rounded-2xl" />
-          </div>
+          <Loading label="Loading your conversations" className="h-30" />
         ) : conversations.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             No conversations yet. Ask a question above to get started.

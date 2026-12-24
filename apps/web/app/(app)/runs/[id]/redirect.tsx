@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading } from "@/components/ui/matrix-loader";
 import { apiFetch } from "@/lib/api";
 import type { RunDetail } from "@/lib/types";
 
@@ -29,10 +29,6 @@ export function LegacyRunRedirect({ runId }: { runId: string }) {
   }, [runId, router]);
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <Skeleton className="h-8 w-2/3" />
-      <Skeleton className="h-5 w-40" />
-      <Skeleton className="h-72 w-full rounded-2xl" />
-    </div>
+    <Loading label="Opening your research" className="min-h-[60vh]" />
   );
 }

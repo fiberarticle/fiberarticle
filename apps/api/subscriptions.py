@@ -521,13 +521,18 @@ def _run_window(period_start: datetime, now: datetime) -> tuple[datetime, dateti
 
 async def run_allowance(user_id: str, conn=None) -> dict | None:
     """Runs used and allowed this month, or None when no limit applies
-    (lifetime access, Microsoft Marketplace, an admin grant, admins)."""
+    (lifetime access, Microsoft Marketplace, an admin grant, admins, and
+    everyone who runs their own model: their key or their computer pays)."""
     if conn is None:
         async with get_pool().connection() as own:
             return await run_allowance(user_id, own)
     cur = await conn.execute('SELECT role FROM "user" WHERE id = %s', (user_id,))
     owner = await cur.fetchone()
     if (owner or {}).get("role") == "admin" or await billing.entitled_for_good(conn, user_id):
+        return None
+    cur = await conn.execute("SELECT mode FROM llm_config WHERE user_id = %s", (user_id,))
+    config = await cur.fetchone()
+    if config and config["mode"] in ("byok", "local"):
         return None
     cur = await conn.execute(
         """

@@ -17,7 +17,7 @@ import "@/components/plan-cards.css";
 import { FiberMark } from "@/components/wordmark";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { Skeleton } from "@/components/ui/skeleton";
+import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { FINDER_URL, formatRupees, yearlySaving } from "@/lib/access";
 import { apiFetch, ApiError } from "@/lib/api";
 import { marketplaceLockReason } from "@/lib/marketplace";
@@ -148,7 +148,9 @@ function PlanCard({
             {rupees ? (
               <span className="fa-plan-amount">{formatRupees(rupees)}</span>
             ) : (
-              <Skeleton className="h-10 w-28 bg-white/20" />
+              <span className="flex h-10 w-28 items-center">
+                <MatrixLoader size="lg" label="Loading the price" />
+              </span>
             )}
             <span className="fa-plan-caption">{caption}</span>
           </div>
@@ -469,8 +471,8 @@ export function Paywall({
         </div>
 
         {phase === "confirming" && (
-          <p role="status" className="text-center text-sm font-medium">
-            Confirming your payment
+          <p role="status" className="flex items-center justify-center gap-2 text-sm font-medium">
+            <MatrixLoader variant="pulse" /> Confirming your payment
           </p>
         )}
 

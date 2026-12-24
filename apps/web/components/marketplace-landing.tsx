@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Flex, Theme } from "@radix-ui/themes";
+import { Flex, Theme } from "@radix-ui/themes";
+import { Button } from "@/components/ui/busy-button";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import posthog from "posthog-js";
@@ -10,6 +11,7 @@ import { AuthShell, type SocialProviders } from "@/components/auth-screen";
 import { GoogleIcon } from "@/components/google-icon";
 import { MicrosoftIcon } from "@/components/microsoft-icon";
 import { TERMS_URL } from "@/components/paywall";
+import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { apiFetch, ApiError } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { AZURE_PORTAL_URL } from "@/lib/marketplace";
@@ -432,7 +434,9 @@ function ActivateStep({
         subtitle="Reading your purchase from Microsoft."
       >
         <div className={styles.purchasePanel} aria-busy>
-          <span className={styles.purchaseKey}>One moment.</span>
+          <span className={`${styles.purchaseKey} inline-flex items-center gap-2`}>
+            <MatrixLoader /> One moment.
+          </span>
         </div>
         {account}
       </Shell>

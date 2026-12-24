@@ -76,7 +76,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading } from "@/components/ui/matrix-loader";
 import { apiFetch, ApiError, apiUrl, getApiToken } from "@/lib/api";
 import type {
   Bibliography,
@@ -2081,10 +2081,7 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
 
   if (!doc) {
     return (
-      <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-[500px] w-full rounded-2xl" />
-      </div>
+      <Loading label="Opening your article" className="min-h-[60vh]" />
     );
   }
 
@@ -2376,8 +2373,6 @@ export function DocumentEditor({ documentId }: { documentId: string }) {
             <TextShimmer className="text-sm">
               Writing the next section
             </TextShimmer>
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
           </div>
         )}
 

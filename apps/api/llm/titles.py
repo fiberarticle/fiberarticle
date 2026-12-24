@@ -21,6 +21,7 @@ _TARGETS: dict[str, tuple[str, str]] = {
     "run": ("runs", "title"),
     "conversation": ("conversations", "title"),
     "extraction": ("extractions", "name"),
+    "agent": ("agent_sessions", "title"),
 }
 
 _MAX_TITLE_CHARS = 120
@@ -28,7 +29,7 @@ _MAX_TITLE_CHARS = 120
 
 async def _generate(kind: str, row_id: str, user_id: str, text: str) -> None:
     table, column = _TARGETS[kind]
-    telemetry.bind(user_id, f"{kind} title")
+    telemetry.bind(user_id, f"{kind} title", private=kind == "agent")
     try:
         llm = await resolve_llm(user_id)
         language = await language_instruction(user_id)

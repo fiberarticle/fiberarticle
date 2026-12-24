@@ -20,6 +20,7 @@ import {
 } from "@/components/prompt-kit/prompt-input";
 import { StarBorder } from "@/components/star-border";
 import { Button } from "@/components/ui/button";
+import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { cn } from "@/lib/utils";
 
 const ACCEPTED_FILES = ".pdf,.doc,.docx,.txt,.md,.png,.jpg,.jpeg,.webp";
@@ -444,7 +445,7 @@ export function AgentComposer({
                   aria-label={`Send to ${agent.label}`}
                 >
                   {isLoading ? (
-                    <span className="size-3 rounded-xs bg-primary-foreground" />
+                    <MatrixLoader variant="orbit" label="Starting" />
                   ) : (
                     <ArrowUp />
                   )}

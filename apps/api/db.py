@@ -38,6 +38,10 @@ async def open_pool() -> None:
     await pool.open()
     async with pool.connection() as conn:
         await _create_schema(conn)
+        from harness import files, store
+
+        for statement in (*store.SCHEMA, *files.SCHEMA):
+            await conn.execute(statement)
 
 
 async def close_pool() -> None:

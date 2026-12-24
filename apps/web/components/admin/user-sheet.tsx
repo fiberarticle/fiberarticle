@@ -19,13 +19,13 @@ import {
   AlertTriangle,
   Check,
   KeyRound,
-  Loader2,
   LogOut,
   Trash2,
   X,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { ledgerLabel } from "@/components/ledger";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -208,7 +208,7 @@ export function UserSheet({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           {loading ? (
             <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Loading
+              <MatrixLoader /> Loading
             </p>
           ) : !u ? (
             <p className="py-10 text-sm text-destructive">

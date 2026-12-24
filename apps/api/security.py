@@ -8,6 +8,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import Depends, HTTPException, Request
 from jwt import PyJWK
 
+from app_settings import app_settings
 from billing import LOCKED_MESSAGE, access_of
 from config import get_settings
 
@@ -147,7 +148,19 @@ async def get_paid_user_id(request: Request) -> str:
     return claims["sub"]
 
 
+async def get_agent_user_id(request: Request) -> str:
+    """The agent is for admins until the owner opens it on the Admin page;
+    then for every paid account. Until then others find nothing here."""
+    claims = await get_current_claims(request)
+    if claims.get("role") != "admin":
+        if not (await app_settings()).agent_open:
+            raise HTTPException(status_code=404, detail="Not found")
+        return await get_paid_user_id(request)
+    return claims["sub"]
+
+
 CurrentUser = Depends(get_current_user_id)
+AgentUser = Depends(get_agent_user_id)
 AdminUser = Depends(get_admin_user_id)
 PaidUser = Depends(get_paid_user_id)
 

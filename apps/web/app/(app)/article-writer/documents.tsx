@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading } from "@/components/ui/matrix-loader";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, ApiError } from "@/lib/api";
 import type { DocumentListItem, Run } from "@/lib/types";
@@ -118,10 +118,7 @@ export function Documents() {
       {error && <Callout tone="error">{error}</Callout>}
 
       {documents === null && !error ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-16 w-full rounded-2xl" />
-          <Skeleton className="h-16 w-full rounded-2xl" />
-        </div>
+        <Loading label="Loading your articles" className="h-34" />
       ) : documents && documents.length === 0 ? (
         <Card className="flex flex-col items-center gap-2 border-dashed bg-transparent p-10 text-center shadow-none">
           <WriterArt className="w-36" />

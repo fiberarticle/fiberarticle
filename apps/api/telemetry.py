@@ -157,6 +157,7 @@ def bind(
     name: str,
     trace_id: str | None = None,
     session_id: str | None = None,
+    private: bool = False,
 ) -> None:
     """Name the work the following LLM calls and errors belong to.
 
@@ -165,6 +166,7 @@ def bind(
         each call is its own trace.
     session_id: groups traces that belong together, such as the turns of one
         chat or the edits of one article.
+    private: the words themselves are never sent, only counts and timing.
     """
     _scope.set(
         {
@@ -172,6 +174,7 @@ def bind(
             "name": name,
             "trace_id": str(trace_id) if trace_id else None,
             "session_id": str(session_id) if session_id else None,
+            "private": private,
         }
     )
 
@@ -213,7 +216,7 @@ def ai_generation(
             "$ai_model": model,
             "$ai_provider": provider,
             "$ai_base_url": llm.api_base,
-            "$ai_input": messages,
+            "$ai_input": None if scope.get("private") else messages,
             "$ai_latency": round(time.monotonic() - started, 3),
             "$ai_max_tokens": limits.get("max_tokens") or limits.get("max_completion_tokens"),
             "$ai_temperature": limits.get("temperature"),
@@ -226,9 +229,9 @@ def ai_generation(
             usage = getattr(response, "usage", None)
             props.update(
                 {
-                    "$ai_output_choices": [
-                        {"role": "assistant", "content": choice.message.content or ""}
-                    ],
+                    "$ai_output_choices": None
+                    if scope.get("private")
+                    else [{"role": "assistant", "content": choice.message.content or ""}],
                     "$ai_stop_reason": choice.finish_reason,
                     "$ai_http_status": 200,
                     "$ai_input_tokens": getattr(usage, "prompt_tokens", None),
@@ -239,7 +242,9 @@ def ai_generation(
             props.update(
                 {
                     "$ai_is_error": True,
-                    "$ai_error": f"{type(error).__name__}: {error}"[:2000],
+                    "$ai_error": type(error).__name__
+                    if scope.get("private")
+                    else f"{type(error).__name__}: {error}"[:2000],
                     "$ai_http_status": getattr(error, "status_code", None),
                 }
             )

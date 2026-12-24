@@ -65,6 +65,21 @@ jobs:
       - name: Upload bundle
         run: scp -i ~/.ssh/deploy_key web-bundle.tar.gz ubuntu@"$VM_HOST":/tmp/web-bundle.tar.gz
 
+      # Before anything is touched: a server the new code cannot run on, or
+      # one without room, must stop the deploy and not the site.
+      - name: Check the server
+        run: |
+          ssh -i ~/.ssh/deploy_key ubuntu@"$VM_HOST" '
+            set -e
+            . /etc/os-release; echo "$PRETTY_NAME $(uname -m)"
+            free -m | sed -n 2p; df -h /opt | tail -1
+            /opt/fiberarticle/apps/api/venv/bin/python --version
+            /opt/fiberarticle/apps/api/venv/bin/python -c "import sys; sys.exit(sys.version_info < (3, 11))" \
+              || { echo "::error::The API needs Python 3.11 or newer in its venv"; exit 1; }
+            [ "$(df --output=avail -m /opt | tail -1)" -gt 4000 ] \
+              || { echo "::error::Less than 4 GB of disk is free"; exit 1; }
+          '
+
       # Unpack next to the live folder, then swap and restart, so the site
       # is only down for the restart itself.
       - name: Install new web build
@@ -91,6 +106,11 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             apps/api/venv/bin/pip install -q -r apps/api/requirements.txt
+            # The agent runs code only where this succeeds. The rest of the
+            # app does not depend on it, so a failure is no reason to stop.
+            bash apps/api/scripts/setup_box.sh || echo "::warning::The code box could not be prepared"
+            # Only code that loads replaces what is running now.
+            (cd apps/api && venv/bin/python -c "import main")
             sudo systemctl restart fiberarticle-api
           '
 

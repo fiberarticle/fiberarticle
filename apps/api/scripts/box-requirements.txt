@@ -1,0 +1,15 @@
+matplotlib
+networkx
+numpy
+openpyxl
+pandas
+pillow
+python-docx
+python-pptx
+reportlab
+scikit-learn
+scipy
+seaborn
+statsmodels
+sympy
+xlsxwriter

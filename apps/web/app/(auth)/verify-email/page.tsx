@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Theme } from "@radix-ui/themes";
+import { Theme } from "@radix-ui/themes";
+import { Button } from "@/components/ui/busy-button";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";

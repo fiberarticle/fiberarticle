@@ -211,6 +211,75 @@
   initial-value: #f0ac3c;
 }
 
+/* The loading sign, everywhere: components/ui/matrix-loader.tsx. The dots take
+   the colour of the words around them, so they show on every background. */
+:root {
+  --matrix-cycle: 1200ms;
+  --matrix-ease: ease-in-out;
+}
+
+.t-matrix {
+  --matrix-dot: 2px;
+  --matrix-gap: 2px;
+  --matrix-base: color-mix(in srgb, currentColor 26%, transparent);
+  display: inline-grid;
+  flex: none;
+  grid-template-columns: repeat(4, var(--matrix-dot));
+  grid-auto-rows: var(--matrix-dot);
+  gap: var(--matrix-gap);
+  vertical-align: middle;
+}
+
+.t-matrix-sm {
+  --matrix-gap: 1px;
+}
+
+.t-matrix-lg {
+  --matrix-dot: 4px;
+  --matrix-gap: 3px;
+}
+
+.t-matrix i {
+  display: block;
+  background: var(--matrix-base);
+  animation: t-matrix-pulse var(--matrix-cycle) var(--matrix-ease) infinite;
+  animation-delay: calc(var(--d, 0) * 1ms);
+}
+
+.t-matrix i.is-gap {
+  visibility: hidden;
+  animation: none;
+}
+
+@keyframes t-matrix-pulse {
+  0%,
+  45%,
+  100% {
+    background-color: var(--matrix-base);
+  }
+  15% {
+    background-color: currentColor;
+  }
+}
+
+/* What arrives at once should not flash a loader first. */
+.t-loading {
+  animation: t-loading-in 0.2s ease-out 0.15s backwards;
+}
+
+@keyframes t-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-matrix i {
+    animation: none !important;
+    background: color-mix(in srgb, currentColor 60%, transparent);
+  }
+}
+
 @layer base {
   * {
     border-color: var(--border);
@@ -770,4 +839,234 @@ body.radix-themes {
     animation: none;
     stroke-dashoffset: 0;
   }
+}
+
+/* The agent (components/agent). Motion after Transitions.dev (MIT). */
+.ag-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease-out;
+}
+.ag-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.ag-row,
+.ag-in {
+  animation: ag-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes ag-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.ag-swap {
+  display: inline-block;
+  animation: ag-swap 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ag-swap {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(5px);
+  }
+}
+.ag-menu {
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+.ag-menu[data-state="open"] {
+  animation: ag-menu 0.28s cubic-bezier(0.34, 1.25, 0.64, 1);
+}
+@keyframes ag-menu {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: scale(0.6);
+  }
+}
+.ag-page {
+  animation: ag-in 0.2s ease-out;
+}
+.ag-panel {
+  animation: ag-panel 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ag-panel {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.ag-tick {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.ag-tick[data-on="true"] {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.25s ease-out 0.08s;
+}
+.ag-streaming > :last-child {
+  animation: ag-in 0.28s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-fold,
+  .ag-row,
+  .ag-in,
+  .ag-swap,
+  .ag-menu[data-state="open"],
+  .ag-page,
+  .ag-panel,
+  .ag-tick,
+  .ag-streaming > :last-child {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The words of an answer. */
+.ag-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.ag-text > div + div {
+  margin-top: 0.85em;
+}
+.ag-text :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 0.5em;
+}
+.ag-text > div:first-child :is(h1, h2, h3, h4) {
+  margin-top: 0;
+}
+.ag-text h1 {
+  font-size: 1.4em;
+}
+.ag-text h2 {
+  font-size: 1.22em;
+}
+.ag-text h3 {
+  font-size: 1.08em;
+}
+.ag-text :is(ul, ol) {
+  padding-left: 1.5em;
+}
+.ag-text ul {
+  list-style: disc;
+}
+.ag-text ol {
+  list-style: decimal;
+}
+.ag-text li + li,
+.ag-text li > :is(ul, ol) {
+  margin-top: 0.35em;
+}
+.ag-text li::marker {
+  color: var(--muted-foreground);
+}
+.ag-text li > p + p {
+  margin-top: 0.5em;
+}
+.ag-text a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ag-text blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 1em;
+  color: var(--muted-foreground);
+}
+.ag-text hr {
+  border-color: var(--border);
+}
+.ag-text :not(pre) > code {
+  border-radius: 5px;
+  background: var(--muted);
+  padding: 0.12em 0.36em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.87em;
+}
+.ag-cite {
+  display: inline-flex;
+  min-width: 1.5em;
+  cursor: pointer;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--muted);
+  padding: 0 0.35em;
+  margin: 0 0.12em;
+  color: var(--muted-foreground);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  vertical-align: 0.12em;
+}
+.ag-cite:hover {
+  background: var(--foreground);
+  color: var(--background);
+}
+.ag-table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.ag-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93em;
+  line-height: 1.5;
+}
+.ag-table :is(th, td) {
+  min-width: 7rem;
+  padding: 0.55em 0.85em;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.ag-table th {
+  background: var(--muted);
+  font-weight: 600;
+}
+.ag-table tr + tr td,
+.ag-table tbody tr:first-child td {
+  border-top: 1px solid var(--border);
+}
+.ag-code {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.ag-code-head {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding: 0.35em 0.9em;
+  color: var(--muted-foreground);
+  font-size: 0.8em;
+}
+.ag-code-head button {
+  cursor: pointer;
+}
+.ag-code-head button:hover {
+  color: var(--foreground);
+}
+.ag-code pre {
+  overflow-x: auto;
+  padding: 0.85em 0.95em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84em;
+  line-height: 1.6;
+}
+.ag-formula[data-block] {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.3em 0;
+  text-align: center;
 }

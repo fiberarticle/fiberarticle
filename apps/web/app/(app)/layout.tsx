@@ -3,8 +3,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { hasFullAccess } from "@/lib/access";
+import { hasAgent } from "@/lib/agent-access";
 import { AccessWatcher } from "@/components/access-watcher";
 import { LockGate } from "@/components/lock-gate";
+import { ModelBridge } from "@/components/model-bridge";
 import { PostHogIdentify } from "@/components/posthog-identify";
 import { Sidebar } from "@/components/sidebar";
 import { SettingsDialog } from "@/components/settings-dialog";
@@ -26,6 +28,7 @@ export default async function AppLayout({
   // LockGate), and the API refuses feature calls from it as well. Settings
   // (account, export, delete) stays open to everyone.
   const locked = !hasFullAccess(user);
+  const agent = await hasAgent(user);
 
   return (
     // Inset shell: the sidebar sits flat on the window background and the
@@ -40,6 +43,7 @@ export default async function AppLayout({
           userName={session.user.name}
           userEmail={session.user.email}
           isAdmin={isAdmin}
+          agent={agent}
           locked={locked}
         />
       </Suspense>
@@ -51,6 +55,7 @@ export default async function AppLayout({
         />
       </Suspense>
       {!locked && <AccessWatcher />}
+      {!locked && <ModelBridge />}
       <PostHogIdentify
         userId={session.user.id}
         email={session.user.email}

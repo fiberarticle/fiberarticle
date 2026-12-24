@@ -44,7 +44,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loading, MatrixLoader } from "@/components/ui/matrix-loader";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -414,11 +414,7 @@ export function RunView({ runId }: { runId: string }) {
 
   if (!run) {
     return (
-      <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-72 w-full rounded-2xl" />
-      </div>
+      <Loading label="Opening your research" className="min-h-[60vh]" />
     );
   }
 
@@ -483,7 +479,7 @@ export function RunView({ runId }: { runId: string }) {
                 disabled={resuming || retrying}
                 className="text-muted-foreground hover:text-foreground"
               >
-                <RotateCcw className={cn(retrying && "animate-spin")} />
+                {retrying ? <MatrixLoader variant="orbit" label="Starting again" /> : <RotateCcw />}
               </Button>
             </>
           )}
@@ -620,13 +616,19 @@ export function RunView({ runId }: { runId: string }) {
                     }}
                   >
                     <ChainOfThoughtTrigger
-                      leftIcon={<Icon />}
+                      leftIcon={
+                        stageStatus === "active" ? (
+                          <MatrixLoader size="sm" variant="twinkle" />
+                        ) : (
+                          <Icon />
+                        )
+                      }
                       status={stageStatus}
                     >
                       {/* The step that is happening right now shimmers in
                           place; no separate status label anywhere else. */}
                       {stageStatus === "active" ? (
-                        <TextShimmer>{meta.label}</TextShimmer>
+                        <TextShimmer loader={false}>{meta.label}</TextShimmer>
                       ) : (
                         meta.label
                       )}

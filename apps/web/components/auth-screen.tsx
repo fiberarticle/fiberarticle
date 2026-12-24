@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Flex, Theme } from "@radix-ui/themes";
+import { Flex, Theme } from "@radix-ui/themes";
+import { Button } from "@/components/ui/busy-button";
 import { Eye, EyeOff } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";

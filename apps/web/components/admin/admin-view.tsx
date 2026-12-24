@@ -20,7 +20,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Loader2,
   Mail,
   RefreshCw,
   Search,
@@ -29,6 +28,8 @@ import {
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { AiSettings } from "@/components/admin/ai-settings";
+import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -172,7 +173,7 @@ export function AdminView({ meId }: { meId: string }) {
   if (loading && !overview) {
     return (
       <p className="flex items-center gap-2 py-20 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" /> Loading the admin page
+        <MatrixLoader /> Loading the admin page
       </p>
     );
   }
@@ -200,7 +201,7 @@ export function AdminView({ meId }: { meId: string }) {
             onClick={() => void load(true)}
             disabled={refreshing}
           >
-            <RefreshCw className={refreshing ? "animate-spin" : undefined} />
+            {refreshing ? <MatrixLoader variant="orbit" /> : <RefreshCw />}
             Refresh
           </Button>
         </div>
@@ -211,6 +212,8 @@ export function AdminView({ meId }: { meId: string }) {
           <AlertTriangle className="size-4 shrink-0" /> {error}
         </p>
       ) : null}
+
+      <AiSettings />
 
       {overview ? (
         <>
@@ -301,7 +304,7 @@ export function AdminView({ meId }: { meId: string }) {
       ) : null}
 
       <section className="rounded-2xl border border-border bg-card">
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="flex flex-col gap-3 border-b border-border p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="text-sm font-semibold sm:text-base">
               Everyone who signed up

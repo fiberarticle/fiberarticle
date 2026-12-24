@@ -22,6 +22,7 @@ from urllib.parse import quote
 
 import httpx
 
+from config import get_settings
 from db import fetch_all
 from llm.client import ResolvedLlm
 from rag.embeddings import embed_query
@@ -234,11 +235,11 @@ class AssistantAgent:
         """Keyless general-knowledge lookup via Wikipedia: search titles,
         then pull each page's summary as citable evidence."""
         # Wikimedia's robot policy 403s vague user agents: it requires a
-        # descriptive UA with a contact address.
+        # descriptive UA with a contact address: the company's, never a person's.
         headers = {
             "User-Agent": (
                 "FiberarticleAssistant/0.1 "
-                "(https://fiberarticle.com; abdulateeb5932@gmail.com) httpx"
+                f"(https://fiberarticle.com; {get_settings().contact_email}) httpx"
             )
         }
         try:
