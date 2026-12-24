@@ -389,5 +389,5 @@ async def give_download(ctx: Context, a: GiveFile) -> Result:
         row = await fetch_one("SELECT * FROM extractions WHERE id::text = %s AND user_id = %s", a.id, ctx.user_id)
         if row is None:
             raise ToolError("The user has no table with that id.")
-        path, title = f"/v1/extractions/{row['id']}/export", row["name"]
+        path, title = f"/v1/agent/tables/{row['id']}/csv", row["name"]
     return Result("The download button is on the user's screen.", {"download": path, "format": a.format, "title": title})

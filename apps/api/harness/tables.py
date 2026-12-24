@@ -1,34 +1,26 @@
-"""Structured data extraction across papers: custom columns, per-cell source
-quotes for verification, CSV export."""
+"""Tables the agent fills from papers: columns of the user's choice, and for
+every cell the words it came from. They are kept in the table "extractions"."""
 
 import asyncio
-import csv
-import io
 import json
 import logging
 import re
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi import HTTPException
 
 from db import execute, fetch_all, fetch_one, jsonb
 from llm.client import LlmNotConfigured, resolve_llm
-from llm.titles import schedule_title
 from models import (
     ExtractionColumn,
     ExtractionCreateIn,
     ExtractionOut,
-    ExtractionUpdate,
 )
-from security import PaidUser
 import telemetry
-
-router = APIRouter(prefix="/v1/extractions", tags=["extractions"])
 
 logger = logging.getLogger("fiberarticle.extractions")
 
 
-def _extraction_out(row: dict) -> ExtractionOut:
+def shown(row: dict) -> ExtractionOut:
     return ExtractionOut(
         id=str(row["id"]),
         name=row["name"],
@@ -43,14 +35,14 @@ def _extraction_out(row: dict) -> ExtractionOut:
     )
 
 
-async def _get_owned(extraction_id: str, user_id: str) -> dict:
+async def owned(extraction_id: str, user_id: str) -> dict:
     row = await fetch_one(
-        "SELECT * FROM extractions WHERE id = %s AND user_id = %s",
+        "SELECT * FROM extractions WHERE id::text = %s AND user_id = %s",
         extraction_id,
         user_id,
     )
     if row is None:
-        raise HTTPException(404, "Extraction not found")
+        raise HTTPException(404, "This table does not exist any more.")
     return row
 
 
@@ -166,18 +158,8 @@ async def _run_extraction(extraction_id: str, user_id: str) -> None:
         )
 
 
-@router.get("", response_model=list[ExtractionOut])
-async def list_extractions(user_id: str = PaidUser) -> list[ExtractionOut]:
-    rows = await fetch_all(
-        "SELECT * FROM extractions WHERE user_id = %s ORDER BY created_at DESC LIMIT 50",
-        user_id,
-    )
-    return [_extraction_out(r) for r in rows]
-
-
-@router.post("", response_model=ExtractionOut, status_code=201)
 async def create_extraction(
-    body: ExtractionCreateIn, user_id: str = PaidUser
+    body: ExtractionCreateIn, user_id: str
 ) -> ExtractionOut:
     try:
         await resolve_llm(user_id)
@@ -210,73 +192,20 @@ async def create_extraction(
         jsonb(owned_ids),
     )
     asyncio.create_task(_run_extraction(str(row["id"]), user_id))
-    if not name:
-        # No user-given name: title it from what is being extracted.
-        spec = "; ".join(f"{c.name}: {c.description}" for c in body.columns)
-        schedule_title(
-            "extraction",
-            str(row["id"]),
-            user_id,
-            f"Extract these fields from {len(owned_ids)} papers: {spec}",
-        )
-    return _extraction_out(row)
+    return shown(row)
 
 
-@router.get("/{extraction_id}", response_model=ExtractionOut)
-async def get_extraction(
-    extraction_id: str, user_id: str = PaidUser
-) -> ExtractionOut:
-    return _extraction_out(await _get_owned(extraction_id, user_id))
-
-
-@router.patch("/{extraction_id}", response_model=ExtractionOut)
-async def update_extraction(
-    extraction_id: str, body: ExtractionUpdate, user_id: str = PaidUser
-) -> ExtractionOut:
-    await _get_owned(extraction_id, user_id)
-    if body.name is not None:
-        await execute(
-            "UPDATE extractions SET name = %s, updated_at = now() WHERE id = %s",
-            body.name.strip(),
-            extraction_id,
-        )
-    if body.pinned is not None:
-        await execute(
-            "UPDATE extractions SET pinned = %s, updated_at = now() WHERE id = %s",
-            body.pinned,
-            extraction_id,
-        )
-    return _extraction_out(await _get_owned(extraction_id, user_id))
-
-
-@router.delete("/{extraction_id}", status_code=204)
-async def delete_extraction(extraction_id: str, user_id: str = PaidUser) -> None:
-    await _get_owned(extraction_id, user_id)
-    await execute("DELETE FROM extractions WHERE id = %s", extraction_id)
-
-
-@router.get("/{extraction_id}/export")
-async def export_extraction(
-    extraction_id: str, user_id: str = PaidUser
-) -> Response:
-    row = await _get_owned(extraction_id, user_id)
+def as_rows(row: dict) -> list[list[str]]:
+    """The table for a spreadsheet, the source quotes at its end."""
     columns = [c["name"] for c in row["columns"]]
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(["Paper", "Year", *columns, *(f"{c} (source quote)" for c in columns)])
+    out = [["Paper", "Year", *columns, *(f"{c} (source quote)" for c in columns)]]
     for r in row["rows"] or []:
         cells = r.get("cells", {})
-        writer.writerow(
+        out.append(
             [
-                r.get("title"),
-                r.get("year"),
+                r.get("title"), r.get("year"),
                 *[(cells.get(c) or {}).get("value", "") for c in columns],
                 *[(cells.get(c) or {}).get("quote", "") or "" for c in columns],
             ]
         )
-    slug = re.sub(r"[^a-zA-Z0-9]+", "-", row["name"]).strip("-").lower()[:60] or "extraction"
-    return Response(
-        content=buffer.getvalue(),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{slug}.csv"'},
-    )
+    return out

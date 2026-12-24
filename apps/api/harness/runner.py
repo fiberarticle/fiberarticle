@@ -7,6 +7,7 @@ last saved step.
 
 import asyncio
 import logging
+import re
 import time
 
 import telemetry
@@ -317,12 +318,28 @@ async def _fail(session_id: str, why: str) -> None:
     await store.update_session(session_id, status="failed", error=why[:600])
 
 
+def _own_words(exc: Exception) -> str:
+    """What the provider itself wrote, without anything that looks like a key."""
+    text = str(exc).replace("\\n", " ").replace('\\"', '"')
+    found = re.search(r'"message"\s*:\s*"([^"]{3,300})"', text) or re.search(r"Exception - ([^{\n]{3,300})", text)
+    if not found:
+        return ""
+    said = re.sub(r"\S*(?:sk-|gsk_|AIza|key-)\S*", "[key]", found.group(1))
+    return re.sub(r"\S{28,}", "[...]", " ".join(said.split()))[:200].strip()
+
+
 def reason(exc: Exception) -> str:
     """What went wrong with the model, in words the user can act on."""
     status = getattr(exc, "status_code", None)
     name = type(exc).__name__
+    if re.search(r"missing \w* ?api key", str(exc), re.IGNORECASE):
+        return "No key is saved for this AI provider. Add it in Settings, under AI Model."
     if status in (401, 403) or "Authentication" in name:
-        return "The AI provider refused the key. Check the key and the model in Settings."
+        said = _own_words(exc)
+        return (
+            "The AI provider refused the key" + (f' and says: "{said}"' if said else ".")
+            + " Make a new key with the provider and save it in Settings, under AI Model."
+        )
     if status == 404:
         return "The AI provider does not know this model. Check the model name in Settings."
     if status == 402 or "insufficient" in str(exc).lower():

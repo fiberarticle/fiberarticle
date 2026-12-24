@@ -20,10 +20,8 @@ from routers import (
     agent,
     billing,
     bridge,
-    chats,
     citations,
     documents,
-    extractions,
     journals,
     marketplace,
     me,
@@ -149,10 +147,8 @@ app.include_router(marketplace.router)
 app.include_router(runs.router)
 app.include_router(papers.router)
 app.include_router(documents.router)
-app.include_router(chats.router)
 app.include_router(agent.router)
 app.include_router(bridge.router)
-app.include_router(extractions.router)
 app.include_router(citations.router)
 app.include_router(journals.router)
 

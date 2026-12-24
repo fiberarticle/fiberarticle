@@ -5,6 +5,8 @@ only looks on: it can be closed, opened again or opened twice.
 """
 
 import asyncio
+import csv
+import io
 import json
 import mimetypes
 import os
@@ -21,7 +23,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from db import execute, fetch_all, fetch_one
-from harness import connectors, files, runner, sandbox, store
+from harness import connectors, files, runner, sandbox, store, tables
 from harness.skills import SKILLS
 from harness.tools.work import content_type
 from harness.tools.write import undo
@@ -29,6 +31,7 @@ from llm.abilities import learn, levels
 from llm.chat import can_see, window_of
 from llm.client import LlmNotConfigured, resolve_for_agent
 from llm.titles import schedule_title
+from models import ExtractionOut
 
 from security import AgentUser
 
@@ -622,6 +625,25 @@ async def work_file(session_id: str, path: str, user_id: str = AgentUser) -> Res
             "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
         },
+    )
+
+
+# ------------------------------------------------------------------ tables
+
+
+@router.get("/tables/{table_id}", response_model=ExtractionOut)
+async def get_table(table_id: str, user_id: str = AgentUser) -> ExtractionOut:
+    return tables.shown(await tables.owned(table_id, user_id))
+
+
+@router.get("/tables/{table_id}/csv")
+async def table_csv(table_id: str, user_id: str = AgentUser) -> Response:
+    row = await tables.owned(table_id, user_id)
+    page = io.StringIO()
+    csv.writer(page).writerows(tables.as_rows(row))
+    name = re.sub(r"[^a-zA-Z0-9]+", "-", row["name"]).strip("-").lower()[:60] or "table"
+    return Response(
+        page.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}.csv"'}
     )
 
 

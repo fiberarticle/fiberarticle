@@ -24,6 +24,17 @@ export interface Turn {
   live: boolean;
 }
 
+/** How many of the last steps only showed something finished. */
+function showing(items: Item[]): number {
+  let n = 0;
+  while (n < items.length) {
+    const item = items[items.length - 1 - n];
+    if (item.kind !== "step" || !["show_result", "give_download"].includes(item.name)) break;
+    n += 1;
+  }
+  return n;
+}
+
 export function toTurns(messages: AgentMessage[], steps: LiveStep[], working: boolean): Turn[] {
   const results = new Map<string, Done>();
   for (const m of messages) if (m.role === "tool") results.set(m.call_id, m);
@@ -49,6 +60,12 @@ export function toTurns(messages: AgentMessage[], steps: LiveStep[], working: bo
     if (m.thoughts) turn.items.push({ kind: "thought", key: `t${m.id}`, text: m.thoughts });
     if (m.calls.length === 0) {
       turn.final = m;
+      const said = turn.items[turn.items.length - 1 - showing(turn.items)];
+      if (!m.text && !turn.answer && said?.kind === "words") {
+        // It answered while it showed the result, and had nothing to add.
+        turn.answer = said.text;
+        turn.items = turn.items.filter((i) => i !== said);
+      }
       turn.answer = [turn.answer, m.text].filter(Boolean).join(before?.cut ? "" : "\n\n");
       turn.end = m.at;
       continue;

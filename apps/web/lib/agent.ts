@@ -264,6 +264,15 @@ export async function uploadFile(
   }
 }
 
+/** For a page that only needs the file's id. */
+export async function sendWhole(file: File): Promise<string> {
+  let id = "";
+  await uploadFile(file, 4 * 1024 * 1024, new AbortController().signal, (now) => {
+    if (now.id) id = now.id;
+  });
+  return id;
+}
+
 export async function speechToText(sound: Blob): Promise<string> {
   return ((await rawCall("/v1/agent/speech", "POST", sound)) as { text: string }).text;
 }

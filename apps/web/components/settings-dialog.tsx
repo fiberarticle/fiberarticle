@@ -772,8 +772,8 @@ function AccountPanel({
       <div className="flex flex-col gap-2">
         <span className="text-sm font-medium">Export your data</span>
         <span className="text-xs text-muted-foreground">
-          Download everything you own — runs, papers, articles, chats, and
-          extractions — as one JSON file.
+          Download everything you own as one JSON file: runs, papers, articles,
+          chats and tables.
         </span>
         {exportError && <Callout tone="error">{exportError}</Callout>}
         <Button
@@ -795,7 +795,7 @@ function AccountPanel({
         </span>
         <span className="text-xs text-muted-foreground">
           Permanently deletes your account and all of your data: runs, papers,
-          articles, chats, and extractions. Full access goes with the account,
+          articles, chats and tables. Full access goes with the account,
           so a new account would need a new payment. Records of past payments
           are kept for accounting. A Microsoft Marketplace subscription stays
           with Microsoft: cancel it in the Azure portal, or activate it on a

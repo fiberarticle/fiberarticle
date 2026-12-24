@@ -187,3 +187,16 @@ def test_every_tool_is_described_so_that_any_provider_takes_it():
         assert "$ref" not in spec and "$defs" not in spec, tool.name
         assert 20 < len(tool.description) < 700 and tool.name.isidentifier()
         assert not {"\u2014", "\u2013"} & set(spec)
+
+
+def test_a_refused_key_is_explained_in_the_providers_words():
+    from harness.runner import reason
+
+    class Refused(Exception):
+        status_code = 401
+
+    google = Refused('Vertex_ai_betaException - b\'{\\n  "error": {\\n    "code": 400,\\n    "message": "API key not valid. Please pass a valid API key.",')
+    assert 'says: "API key not valid. Please pass a valid API key."' in reason(google)
+    openai = reason(Refused("AuthenticationError: OpenAIException - Incorrect API key provided: sk-abc123. You can find it"))
+    assert "Incorrect API key provided: [key]" in openai and "abc123" not in openai
+    assert "No key is saved" in reason(Exception("litellm.APIConnectionError: Missing Gemini API key. Set the"))

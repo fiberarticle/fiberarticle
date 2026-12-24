@@ -113,3 +113,66 @@ def test_no_more_memory_than_there_is(monkeypatch, tmp_path):
     free.write_text("MemTotal: 977000 kB\nMemAvailable: 90000 kB\n")
     assert memory.spare(2**31) == 0
     assert "too busy" in asyncio.run(sandbox._run(tmp_path, "true", 5)).stopped
+
+
+@in_box
+@in_world
+async def test_the_box_has_maps_with_the_right_borders(world):
+    await world.chat("x")
+    look = (
+        "import json; d=json.load(open('/maps/india-states.geojson'))['features']; print(len(d));"
+        "flat=lambda c: [c] if isinstance(c[0], (int, float)) else [p for x in c for p in flat(x)];"
+        "print(round(max(p[1] for f in d for p in flat(f['geometry']['coordinates'])), 1));"
+        "north=[p for f in d if f['properties']['name']=='Ladakh' for p in flat(f['geometry']['coordinates'])];"
+        "print(round(min(p[0] for p in north), 1), round(max(p[0] for p in north), 1))"
+    )
+    done = await sandbox.run(world.session, f'python3 -c "{look}"; grep -c geopandas /maps/README.txt', 30)
+    # Up to 37 degrees north, and Ladakh from Gilgit to Aksai Chin.
+    assert done.output.split() == ["36", "37.1", "72.5", "80.3", "1"], done.output
+    await sandbox.discard(world.session)
+
+
+def _picture(draw=lambda pen: None) -> bytes:
+    import io
+
+    from PIL import Image, ImageDraw
+
+    page = Image.new("RGB", (900, 600), "white")
+    draw(ImageDraw.Draw(page))
+    out = io.BytesIO()
+    page.save(out, "PNG")
+    return out.getvalue()
+
+
+@in_world
+async def test_a_blank_picture_is_never_shown(world):
+    ctx = await context(world)
+    home = sandbox.workspace(world.session)
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "blank.png").write_bytes(_picture())
+    for step in (work.show_result(ctx, work.ShowResult(path="blank.png", title="Map")), work.look_at_picture(ctx, work.LookAt(path="blank.png"))):
+        assert "is blank" in await refused(step)
+    (home / "line.png").write_bytes(_picture(lambda pen: pen.line((300, 100, 600, 500), "red", 3)))
+    seen = await work.look_at_picture(ctx, work.LookAt(path="line.png"))
+    assert "from 33% to 67% of the width" in seen.text and "cut off" not in seen.text
+    (home / "cut.png").write_bytes(_picture(lambda pen: pen.rectangle((500, 100, 950, 500), "blue")))
+    assert "touching the right edge" in (await work.look_at_picture(ctx, work.LookAt(path="cut.png"))).text
+    assert (await work.show_result(ctx, work.ShowResult(path="cut.png", title="Box"))).show["as"] == "picture"
+    await sandbox.discard(world.session)
+
+
+@in_box
+@in_world
+async def test_a_forgotten_figure_is_saved(world):
+    await world.chat("x")
+    draw = "import matplotlib.pyplot as p; p.plot([1, 2]); "
+    for end, files in (("", ["figure-1.png"]), ("p.show()", ["figure-1.png"]), ("p.savefig('mine.png')", ["mine.png"])):
+        done = await sandbox.run(world.session, f'cd /workspace && rm -f *.png && python3 -c "{draw}{end}"', 40)
+        assert done.code == 0 and [f for f in done.changed if f.endswith("png")] == files, done.output
+    # After a crash, or with nothing in it, there is no picture to be taken for a result.
+    for wrong in ("import matplotlib.pyplot as p; p.plot([1, 2]); 1/0", "import matplotlib.pyplot as p; p.subplots(); p.savefig('a.png')"):
+        done = await sandbox.run(world.session, f'rm -f *.png; python3 -c "{wrong}"', 40)
+        assert done.code == 1 and not [f for f in done.changed if f.endswith("png")], done.output
+    fine = "import matplotlib.pyplot as p; f, a = p.subplots(); a.text(.5, .5, 'hi'); f.savefig('b.png')"
+    assert (await sandbox.run(world.session, f'python3 -c "{fine}"', 40)).code == 0
+    await sandbox.discard(world.session)

@@ -10,12 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Loading, MatrixLoader } from "@/components/ui/matrix-loader";
 import { apiFetch } from "@/lib/api";
 import { fetchFile, formatSize, saveFile, usePicture, workPath, type Show, type SourceRef } from "@/lib/agent";
+import type { Extraction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export type View =
   | { kind: "work"; path: string; title: string; as: string; version: string }
   | { kind: "sources"; n?: number }
-  | { kind: "files" };
+  | { kind: "files" }
+  | { kind: "papers"; id: string; title: string };
 
 const PICTURE = /\.(png|jpe?g|webp|gif)$/i;
 const viewAs = (path: string) =>
@@ -167,7 +169,8 @@ export function ResultCard({ show, session, version, onOpen }: { show: Show; ses
   if (show.table_id)
     return (
       <Row icon={Table2} title={title} note={`${text("rows")} papers`}>
-        <Button size="sm" variant="outline" asChild><Link href={`/extract/${text("table_id")}`}>Open</Link></Button>
+        <Button size="sm" variant="outline" onClick={() => onOpen({ kind: "papers", id: text("table_id"), title })}>Open</Button>
+        <SaveButton path={`/v1/agent/tables/${text("table_id")}/csv`} name={fileName(title, "csv")} />
       </Row>
     );
   if (show.run_id)
@@ -329,6 +332,56 @@ function WorkView({ session, view }: { session: string; view: Extract<View, { ki
   return <pre className="h-full overflow-auto p-4 font-mono text-xs leading-5">{got.text}</pre>;
 }
 
+/** A table filled from papers. A click on a cell shows the words it is from. */
+function PapersView({ id }: { id: string }) {
+  const [table, setTable] = React.useState<Extraction | null | "gone">(null);
+  const [open, setOpen] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    setTable(null);
+    apiFetch<Extraction>(`/v1/agent/tables/${id}`).then(setTable, () => setTable("gone"));
+  }, [id]);
+  if (table === "gone") return <p className="p-6 text-center text-sm text-muted-foreground">This table is not there any more.</p>;
+  if (!table) return <Loading label="Opening the table" className="h-full" />;
+  return (
+    <div className="h-full overflow-auto">
+      <table className="min-w-full text-sm">
+        <thead className="sticky top-0 bg-muted text-left">
+          <tr>
+            <th className="min-w-52 px-3 py-2 font-medium">Paper</th>
+            {table.columns.map((c) => <th key={c.name} className="min-w-44 px-3 py-2 font-medium">{c.name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row) => (
+            <tr key={row.paper_id} className="border-t border-border align-top">
+              <td className="px-3 py-2.5 font-medium">
+                {row.title}
+                {row.year && <span className="block text-xs font-normal text-muted-foreground">{row.year}</span>}
+              </td>
+              {table.columns.map((c) => {
+                const cell = row.cells[c.name];
+                const key = `${row.paper_id}:${c.name}`;
+                return (
+                  <td key={c.name} className="px-3 py-2.5">
+                    {cell?.quote ? (
+                      <button type="button" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)} className="cursor-pointer text-left underline decoration-muted-foreground/50 decoration-dotted underline-offset-4">
+                        {cell.value}
+                      </button>
+                    ) : (
+                      <span className="text-muted-foreground">{cell?.value ?? ""}</span>
+                    )}
+                    {open === key && <q className="ag-in mt-1.5 block text-xs leading-5 text-muted-foreground">{cell?.quote}</q>}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function FilesView({ session, onOpen }: { session: string; onOpen: (view: View) => void }) {
   const [files, setFiles] = React.useState<{ path: string; size: number; changed: number }[] | null>(null);
   React.useEffect(() => {
@@ -404,7 +457,7 @@ export function Panel({ view, session, sources, onOpen, onClose }: { view: View;
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const title = view.kind === "work" ? view.title : view.kind === "files" ? "Files" : `Sources (${sources.length})`;
+  const title = view.kind === "work" || view.kind === "papers" ? view.title : view.kind === "files" ? "Files" : `Sources (${sources.length})`;
   return (
     <aside aria-label={title} className="ag-panel fixed inset-0 z-[45] flex flex-col bg-background lg:static lg:z-auto lg:w-[46%] lg:min-w-[24rem] lg:shrink-0 lg:border-l lg:border-border">
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border pl-4 pr-2">
@@ -415,10 +468,11 @@ export function Panel({ view, session, sources, onOpen, onClose }: { view: View;
             <SaveButton path={workPath(session, view.path)} name={view.path.split("/").pop() ?? view.path} />
           </>
         )}
+        {view.kind === "papers" && <SaveButton path={`/v1/agent/tables/${view.id}/csv`} name={fileName(view.title, "csv")} />}
         <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={onClose}><X /></Button>
       </div>
       <div className="min-h-0 flex-1">
-        {view.kind === "work" ? <WorkView session={session} view={view} /> : view.kind === "files" ? <FilesView session={session} onOpen={onOpen} /> : <SourcesView sources={sources} n={view.n} />}
+        {view.kind === "work" ? <WorkView session={session} view={view} /> : view.kind === "papers" ? <PapersView id={view.id} /> : view.kind === "files" ? <FilesView session={session} onOpen={onOpen} /> : <SourcesView sources={sources} n={view.n} />}
       </div>
     </aside>
   );

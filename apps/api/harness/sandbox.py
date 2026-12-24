@@ -249,18 +249,20 @@ def _box(work: Path, door: Path) -> list[str]:
     for tools in filter(None, _tools()):
         args += ["--ro-bind", tools, tools]
         path.insert(0, f"{tools}/bin")
+    here = Path(__file__).resolve().parent
+    args += ["--ro-bind", str(here / "maps"), "/maps", "--ro-bind", str(here / "box"), "/box"]
     certificates = settings.sandbox_certificates
     if certificates:
         args += ["--ro-bind", certificates, "/certificates.crt"]
     args += [
         "--dir", "/door", "--bind", str(door), "/door/s",
-        "--bind", str(work), "/work", "--chdir", "/work",
+        "--bind", str(work), "/work", "--symlink", "work", "/workspace", "--chdir", "/work",
     ]
     door_url = "http://127.0.0.1:3128"
     for name, value in {
         "PATH": ":".join(["/work/.home/bin", "/work/.home/node/bin", *path]),
-        "HOME": "/work/.home", "LANG": "C.UTF-8", "TERM": "dumb", "MPLBACKEND": "Agg", "MPLCONFIGDIR": "/tmp/mpl",
-        "PYTHONPATH": "/work/.home/python", "PIP_TARGET": "/work/.home/python", "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+        "HOME": "/work/.home", "LANG": "C.UTF-8", "TERM": "dumb", "MPLBACKEND": "module://figures", "MPLCONFIGDIR": "/tmp/mpl",
+        "PYTHONPATH": "/box:/work/.home/python", "PIP_TARGET": "/work/.home/python", "PIP_DISABLE_PIP_VERSION_CHECK": "1",
         "PIP_NO_CACHE_DIR": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
         "npm_config_prefix": "/work/.home/node", "npm_config_cache": "/tmp/npm", "npm_config_update_notifier": "false",
         "npm_config_fund": "false", "npm_config_audit": "false",

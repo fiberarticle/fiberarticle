@@ -184,7 +184,7 @@ class MakeTable(BaseModel):
     seconds=3600,
 )
 async def make_table(ctx: Context, a: MakeTable) -> Result:
-    from routers.extractions import create_extraction
+    from harness.tables import create_extraction
 
     table_id = (await ctx.progress()).get("table_id")
     if table_id is None:

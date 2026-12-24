@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUp, ChevronRight, FunnelPlus, UserRound } from "lucide-react";
+import { ArrowUp, ChevronRight, FunnelPlus, Search } from "lucide-react";
 import { ResearcherArt } from "@/components/art";
 import { quartileChipClass } from "@/components/quartile-badge";
 import { TextShimmer } from "@/components/prompt-kit/text-shimmer";
@@ -251,7 +251,7 @@ export function Researcher() {
           <Loading label="Loading your research" className="h-34" />
         ) : runs.length === 0 ? (
           <Card className="flex flex-col items-center gap-2 p-8 text-center">
-            <UserRound className="size-6 text-muted-foreground" />
+            <Search className="size-6 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
               No research runs yet. Describe a topic above to start your first
               one.

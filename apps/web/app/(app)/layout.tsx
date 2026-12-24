@@ -37,7 +37,7 @@ export default async function AppLayout({
     // Sidebar) and the panel spans the full width below the bar.
     <div className="flex h-svh bg-sidebar">
       {/* Suspense: the sidebar and settings dialog read useSearchParams for
-          deep links (assistant chats, extraction tables, ?settings=<tab>). */}
+          deep links (?settings=<tab>). */}
       <Suspense>
         <Sidebar
           userName={session.user.name}

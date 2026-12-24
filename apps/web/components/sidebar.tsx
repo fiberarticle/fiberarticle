@@ -8,8 +8,6 @@ import {
   ClipboardCheck,
   ChevronRight,
   CreditCard,
-  HatGlasses,
-  MessagesSquare,
   Lock,
   LogOut,
   Mail,
@@ -22,9 +20,8 @@ import {
   Settings,
   ShieldCheck,
   SquarePen,
-  Table2,
   Trash2,
-  UserRound,
+  Search,
   X,
 } from "lucide-react";
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
@@ -46,13 +43,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { AgentIcon } from "@/components/agent/agent-icon";
 import type { AgentSession } from "@/lib/agent";
 import { apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import type {
-  Conversation,
   DocumentListItem,
-  Extraction,
   Run,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -62,7 +58,7 @@ const OPEN_SECTIONS_KEY = "fa-sidebar-open";
 // lives on the feature's own page, reached through the More link.
 const MAX_VISIBLE_ITEMS = 3;
 
-type SectionKey = "agent" | "researcher" | "review" | "writer" | "assistant" | "extract";
+type SectionKey = "agent" | "researcher" | "review" | "writer";
 
 interface HistoryItem {
   id: string;
@@ -121,8 +117,8 @@ const runsSection = (
 const AGENT: SectionDef = {
   key: "agent",
   label: "Agent",
-  icon: MessagesSquare,
-  accent: "#1f9e8f",
+  icon: AgentIcon,
+  accent: "#1976d2",
   landing: "/agent",
   load: async () =>
     (await apiFetch<AgentSession[]>("/v1/agent/sessions")).map((s) => ({
@@ -141,7 +137,7 @@ const SECTIONS: SectionDef[] = [
   runsSection(
     "researcher",
     "Researcher",
-    UserRound,
+    Search,
     "#fca91e",
     "/researcher",
     "research"
@@ -178,42 +174,6 @@ const SECTIONS: SectionDef[] = [
         body: JSON.stringify({ pinned }),
       }),
     remove: (id) => apiFetch(`/v1/documents/${id}`, { method: "DELETE" }),
-  },
-  {
-    key: "assistant",
-    label: "Assistant",
-    // Same hat-and-glasses icon as the dashboard AI Assistant card, so the
-    // two read as one feature.
-    icon: HatGlasses,
-    accent: "#4f90e4",
-    landing: "/assistant",
-    load: async () =>
-      (await apiFetch<Conversation[]>("/v1/chats")).map((c) => ({
-        id: c.id,
-        title: c.title,
-        pinned: c.pinned,
-        href: `/assistant/${c.id}`,
-      })),
-    rename: (id, title) => patch(`/v1/chats/${id}`, { title }),
-    pin: (id, pinned) => patch(`/v1/chats/${id}`, { pinned }),
-    remove: (id) => apiFetch(`/v1/chats/${id}`, { method: "DELETE" }),
-  },
-  {
-    key: "extract",
-    label: "Extract",
-    icon: Table2,
-    accent: "#9a6b45",
-    landing: "/extract",
-    load: async () =>
-      (await apiFetch<Extraction[]>("/v1/extractions")).map((e) => ({
-        id: e.id,
-        title: e.name,
-        pinned: e.pinned,
-        href: `/extract/${e.id}`,
-      })),
-    rename: (id, name) => patch(`/v1/extractions/${id}`, { name }),
-    pin: (id, pinned) => patch(`/v1/extractions/${id}`, { pinned }),
-    remove: (id) => apiFetch(`/v1/extractions/${id}`, { method: "DELETE" }),
   },
 ];
 
@@ -504,7 +464,7 @@ export function Sidebar({
   /** Shows the Admin entry in the account menu. Cosmetic only: the page and
       the API both check the role again on the server. */
   isAdmin?: boolean;
-  /** Shows the agent, and makes it what New Task opens. */
+  /** Shows the agent. */
   agent?: boolean;
   /** The account has not paid: the features show a lock and no history is
       fetched (the API would refuse it). The layout shows the unlock page. */
@@ -531,16 +491,7 @@ export function Sidebar({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileOpen]);
 
-  // The active row is matched on the path; legacy query-param deep links
-  // (?chat=, ?id=) map onto the same path-shaped hrefs the rows use now.
-  const chatParam = searchParams.get("chat");
-  const idParam = searchParams.get("id");
-  const activeHref =
-    pathname === "/assistant" && chatParam
-      ? `/assistant/${chatParam}`
-      : pathname === "/extract" && idParam
-        ? `/extract/${idParam}`
-        : pathname;
+  const activeHref = pathname;
 
   const [openSections, setOpenSections] = React.useState<
     Record<string, boolean>
@@ -568,7 +519,6 @@ export function Sidebar({
     });
   }
 
-  const home = agent && !locked ? "/agent" : "/dashboard";
   const sections = React.useMemo(
     () => (agent ? [AGENT, ...SECTIONS] : SECTIONS),
     [agent]
@@ -730,7 +680,7 @@ export function Sidebar({
           <Menu />
         </Button>
         <Wordmark href="/dashboard" />
-        <Link href={home} aria-label="New Task">
+        <Link href="/dashboard" aria-label="New Task">
           <Button size="icon-sm">
             <SquarePen />
           </Button>
@@ -775,7 +725,7 @@ export function Sidebar({
                 <X />
               </Button>
             </div>
-            <Link href={home}>
+            <Link href="/dashboard">
               <Button className="w-full justify-start">
                 <SquarePen />
                 New Task
@@ -837,7 +787,7 @@ export function Sidebar({
             )}
           </div>
 
-          <Link href={home} className={cn(collapsed && "mx-auto")}>
+          <Link href="/dashboard" className={cn(collapsed && "mx-auto")}>
             {collapsed ? (
               <Tooltip>
                 <TooltipTrigger asChild>

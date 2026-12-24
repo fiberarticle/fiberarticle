@@ -174,44 +174,6 @@ export interface PaperDetail extends Paper {
   created_at: string;
 }
 
-export interface Conversation {
-  id: string;
-  scope: "library" | "paper";
-  paper_id: string | null;
-  paper_title: string | null;
-  title: string;
-  pinned: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ChatCitation {
-  /** null for sources found live on the web rather than among your papers. */
-  paper_id: string | null;
-  title: string;
-  quote: string;
-  url: string | null;
-}
-
-export interface ChatStep {
-  type: "thought" | "action";
-  /** thought steps */
-  text?: string;
-  /** action steps */
-  tool?: string;
-  input?: string;
-  result?: string;
-}
-
-export interface ChatMessage {
-  id: number;
-  role: "user" | "assistant";
-  content: string;
-  citations: ChatCitation[] | null;
-  steps: ChatStep[] | null;
-  created_at: string;
-}
-
 export interface ExtractionColumn {
   name: string;
   description: string;

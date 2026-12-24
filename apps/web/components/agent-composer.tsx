@@ -6,10 +6,9 @@ import {
   ClipboardCheck,
   Check,
   FileText,
-  HatGlasses,
   Paperclip,
   PenLine,
-  UserRound,
+  Search,
   X,
 } from "lucide-react";
 import {
@@ -19,6 +18,7 @@ import {
   PromptInputTextarea,
 } from "@/components/prompt-kit/prompt-input";
 import { StarBorder } from "@/components/star-border";
+import { AgentIcon } from "@/components/agent/agent-icon";
 import { Button } from "@/components/ui/button";
 import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { cn } from "@/lib/utils";
@@ -77,7 +77,7 @@ export function AttachmentBadge({
   );
 }
 
-export type AgentMode = "researcher" | "article" | "review" | "assistant";
+export type AgentMode = "agent" | "researcher" | "article" | "review";
 
 
 interface AgentDef {
@@ -88,10 +88,32 @@ interface AgentDef {
   icon: React.ComponentType<{ className?: string }>;
   /** Brand accent from the Fiberarticle logo palette. */
   accent: string;
-  // Fan geometry: rotation and vertical drop, symmetric around the center.
-  rotate: number;
-  drop: number;
 }
+
+/** The Agent first, for everyone who has it. */
+export const AGENT: AgentDef = {
+  id: "agent",
+  label: "Agent",
+  tagline: "Does anything you ask, start to finish",
+  placeholder: "Ask for anything...",
+  icon: AgentIcon,
+  accent: "#1976d2",
+};
+
+/** How the cards fan out over the input, the same on both sides. */
+const FAN: Record<number, { rotate: number; drop: number }[]> = {
+  3: [
+    { rotate: -6, drop: 8 },
+    { rotate: 0, drop: 0 },
+    { rotate: 6, drop: 8 },
+  ],
+  4: [
+    { rotate: -8, drop: 8 },
+    { rotate: -2.5, drop: 0 },
+    { rotate: 2.5, drop: 0 },
+    { rotate: 8, drop: 8 },
+  ],
+};
 
 export const AGENTS: AgentDef[] = [
   {
@@ -99,10 +121,8 @@ export const AGENTS: AgentDef[] = [
     label: "Researcher",
     tagline: "Deep run across 4 scholarly indexes",
     placeholder: "Describe a research topic, question, or hypothesis...",
-    icon: UserRound,
+    icon: Search,
     accent: "#fca91e",
-    rotate: -8,
-    drop: 8,
   },
   {
     id: "article",
@@ -111,8 +131,6 @@ export const AGENTS: AgentDef[] = [
     placeholder: "What should your article be about?",
     icon: PenLine,
     accent: "#ff7db1",
-    rotate: -2.5,
-    drop: 0,
   },
   {
     id: "review",
@@ -121,34 +139,24 @@ export const AGENTS: AgentDef[] = [
     placeholder: "Describe the topic for a literature review...",
     icon: ClipboardCheck,
     accent: "#50c158",
-    rotate: 2.5,
-    drop: 0,
-  },
-  {
-    id: "assistant",
-    label: "AI Assistant",
-    tagline: "Cited answer from the best papers",
-    placeholder: "Ask any research question...",
-    icon: HatGlasses,
-    accent: "#4f90e4",
-    rotate: 8,
-    drop: 8,
   },
 ];
 
 export function agentDef(mode: AgentMode): AgentDef {
-  return AGENTS.find((a) => a.id === mode) ?? AGENTS[0];
+  return [AGENT, ...AGENTS].find((a) => a.id === mode) ?? AGENTS[0];
 }
 
 function AgentCard({
   agent,
   selected,
   disabled,
+  place,
   fan,
   onSelect,
   onArrow,
 }: {
   agent: AgentDef;
+  place?: { rotate: number; drop: number };
   selected: boolean;
   disabled?: boolean;
   /** true: arched wedge (desktop). false: compact grid tile (mobile). */
@@ -177,8 +185,8 @@ function AgentCard({
       }}
       style={
         {
-          ...(fan
-            ? { "--rot": `${agent.rotate}deg`, "--ty": `${agent.drop}px` }
+          ...(place
+            ? { "--rot": `${place.rotate}deg`, "--ty": `${place.drop}px` }
             : {}),
           "--agent": agent.accent,
         } as React.CSSProperties
@@ -278,6 +286,7 @@ function AgentCard({
  * chat input. Pick who works on the request, then describe it.
  */
 export function AgentComposer({
+  withAgent = false,
   mode,
   onModeChange,
   value,
@@ -291,6 +300,7 @@ export function AgentComposer({
   footerRight,
   className,
 }: {
+  withAgent?: boolean;
   mode: AgentMode;
   onModeChange: (mode: AgentMode) => void;
   value: string;
@@ -307,11 +317,12 @@ export function AgentComposer({
   className?: string;
 }) {
   const agent = agentDef(mode);
+  const all = withAgent ? [AGENT, ...AGENTS] : AGENTS;
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   function moveSelection(from: AgentMode, dir: -1 | 1) {
-    const index = AGENTS.findIndex((a) => a.id === from);
-    const next = AGENTS[(index + dir + AGENTS.length) % AGENTS.length];
+    const index = all.findIndex((a) => a.id === from);
+    const next = all[(index + dir + all.length) % all.length];
     onModeChange(next.id);
     // Keep focus on the radio that is now checked (roving tabindex).
     requestAnimationFrame(() => {
@@ -322,7 +333,7 @@ export function AgentComposer({
   }
 
   const cards = (fan: boolean) =>
-    AGENTS.map((a) => (
+    all.map((a) => (
       <AgentCard
         key={a.id}
         agent={a}
@@ -342,14 +353,15 @@ export function AgentComposer({
         aria-label="Choose an agent"
         className="relative -mb-3 hidden h-[150px] px-1 sm:block"
       >
-        {AGENTS.map((a, i) => (
+        {all.map((a, i) => (
           <div
             key={a.id}
             className="absolute bottom-0 h-full"
-            style={{ left: `calc(${i} * 25% + 3px)`, width: "calc(25% - 6px)" }}
+            style={{ left: `calc(${(i * 100) / all.length}% + 3px)`, width: `calc(${100 / all.length}% - 6px)` }}
           >
             <AgentCard
               agent={a}
+              place={FAN[all.length][i]}
               fan
               selected={mode === a.id}
               disabled={disabled || isLoading}
@@ -360,11 +372,11 @@ export function AgentComposer({
         ))}
       </div>
 
-      {/* Mobile: compact 2x2 agent grid above the input. */}
+      {/* Mobile: compact cards above the input. */}
       <div
         role="radiogroup"
         aria-label="Choose an agent"
-        className="mb-2 grid grid-cols-2 gap-2 sm:hidden"
+        className={cn("mb-2 grid gap-2 sm:hidden", withAgent && "grid-cols-2")}
       >
         {cards(false)}
       </div>
@@ -413,7 +425,7 @@ export function AgentComposer({
                   ref={fileInputRef}
                   type="file"
                   multiple
-                  accept={ACCEPTED_FILES}
+                  accept={mode === "agent" ? undefined : ACCEPTED_FILES}
                   className="hidden"
                   onChange={(e) => {
                     const files = Array.from(e.target.files ?? []);

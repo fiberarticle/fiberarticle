@@ -9,6 +9,7 @@ import {
   AGENTS,
   type AgentMode,
 } from "@/components/agent-composer";
+import { sendWhole } from "@/lib/agent";
 import { useLock } from "@/components/lock-gate";
 import { TextShimmer } from "@/components/prompt-kit/text-shimmer";
 import { Callout } from "@/components/ui/callout";
@@ -18,23 +19,30 @@ import type { LlmConfig, Run } from "@/lib/types";
 const MODE_STORAGE_KEY = "fa-agent-mode";
 
 const startingLabel: Record<AgentMode, string> = {
+  agent: "Handing it to the agent",
   researcher: "Starting your research run",
   article: "Starting research for your article",
   review: "Starting your literature review",
-  assistant: "Taking you to your answer",
 };
 
-function isAgentMode(value: string | null): value is AgentMode {
-  return AGENTS.some((a) => a.id === value);
+function isAgentMode(value: string | null, agent: boolean): value is AgentMode {
+  return (agent && value === "agent") || AGENTS.some((a) => a.id === value);
 }
 
-export function Dashboard({ userName }: { userName: string }) {
+export function Dashboard({
+  userName,
+  agent,
+}: {
+  userName: string;
+  /** This account has the agent, so it comes first. */
+  agent: boolean;
+}) {
   const router = useRouter();
   // A locked account can look around here and type, but starting anything
   // brings up the unlock page (the dashboard is the one page left open to it).
   const { locked, showUnlock } = useLock();
   const [llmConfig, setLlmConfig] = useState<LlmConfig | null>(null);
-  const [mode, setMode] = useState<AgentMode>("researcher");
+  const [mode, setMode] = useState<AgentMode>(agent ? "agent" : "researcher");
   const [topic, setTopic] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -45,8 +53,8 @@ export function Dashboard({ userName }: { userName: string }) {
   // Restore the last-used agent after mount (avoids hydration mismatch).
   useEffect(() => {
     const stored = localStorage.getItem(MODE_STORAGE_KEY);
-    if (isAgentMode(stored)) setMode(stored);
-  }, []);
+    if (isAgentMode(stored, agent)) setMode(stored);
+  }, [agent]);
 
   function onModeChange(next: AgentMode) {
     setMode(next);
@@ -138,28 +146,27 @@ export function Dashboard({ userName }: { userName: string }) {
     setError(null);
     const trimmed = topic.trim();
 
-    if (mode === "assistant") {
-      if (trimmed.length < 3) {
-        setError("Ask a fuller question so the search has something to work with.");
-        return;
-      }
+    if (mode === "agent") {
+      if (!trimmed && attachments.length === 0) return;
       if (locked) {
         showUnlock();
         return;
       }
       setStarting(true);
-      const uploadedIds = await uploadAttachments();
-      if (uploadedIds === null) {
+      try {
+        // The agent takes files of every kind, not only papers.
+        setUploading(attachments.length > 0);
+        const ids = await Promise.all(attachments.map(sendWhole));
+        const chat = await apiFetch<{ id: string }>("/v1/agent/sessions", {
+          method: "POST",
+          body: JSON.stringify({ text: trimmed, file_ids: ids }),
+        });
+        router.push(`/agent/${chat.id}`);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "The agent could not be reached. Try again.");
         setStarting(false);
-        return;
+        setUploading(false);
       }
-      // The Assistant page creates the chat and sends this question;
-      // attached=1 forces a search over the just-uploaded files.
-      router.push(
-        `/assistant?q=${encodeURIComponent(trimmed)}${
-          uploadedIds.length > 0 ? "&attached=1" : ""
-        }`
-      );
       return;
     }
 
@@ -213,10 +220,10 @@ export function Dashboard({ userName }: { userName: string }) {
   const llmNotConfigured = llmConfig !== null && llmConfig.mode === null;
 
   const heading =
-    mode === "assistant"
+    mode === "agent"
       ? firstName
-        ? `What do you want to know, ${firstName}?`
-        : "What do you want to know?"
+        ? `What should we do today, ${firstName}?`
+        : "What should we do today?"
       : mode === "article"
         ? firstName
           ? `What should we write, ${firstName}?`
@@ -251,6 +258,7 @@ export function Dashboard({ userName }: { userName: string }) {
         {error && <Callout tone="error">{error}</Callout>}
 
         <AgentComposer
+          withAgent={agent}
           mode={mode}
           onModeChange={onModeChange}
           value={topic}

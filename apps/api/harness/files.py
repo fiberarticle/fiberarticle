@@ -600,6 +600,42 @@ def picture_part(data: bytes) -> dict:
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()}}
 
 
+def picture_facts(data: bytes) -> tuple[bool, str]:
+    """Whether a picture is blank, and what can be said about it in words, for
+    models that cannot see it. ValueError when it is no picture."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            width, height = opened.size
+            opened.draft("RGB", (800, 800))
+            small = opened.convert("RGBA")
+    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
+        raise ValueError("not a picture") from exc
+    small.thumbnail((400, 400))
+    page = Image.new("RGB", small.size, "white")
+    page.paste(small, mask=small.getchannel("A"))
+    w, h = page.size
+    # Colours a shade apart count as one.
+    colours = sorted(page.quantize(24).convert("RGB").getcolors(w * h), reverse=True)
+    ground = colours[0][1]
+    pixels, get = page.load(), lambda a, b: max(abs(x - y) for x, y in zip(a, b))
+    drawn = [(x, y) for y in range(h) for x in range(w) if get(pixels[x, y], ground) > 14]
+    share = len(drawn) / (w * h)
+    if share < 0.0004:
+        return True, f"{width} x {height} pixels, all of one colour: nothing is drawn on it"
+    xs, ys = [x for x, _ in drawn], [y for _, y in drawn]
+    sides = [
+        name for name, near in (("left", min(xs) == 0), ("right", max(xs) == w - 1), ("top", min(ys) == 0), ("bottom", max(ys) == h - 1)) if near
+    ]
+    strong = sum(1 for n, c in colours if get(c, ground) > 40 and n > w * h * 0.002)
+    return False, (
+        f"{width} x {height} pixels, {share:.0%} of it drawn on, from {min(xs) / w:.0%} to {(max(xs) + 1) / w:.0%} of the width "
+        f"and {min(ys) / h:.0%} to {(max(ys) + 1) / h:.0%} of the height, about {strong} main colours"
+        + (f", touching the {', '.join(sides)} edge, so something may be cut off" if sides else "")
+    )
+
+
 def parts(rows: list[dict], sees: bool, room: int) -> list[dict]:
     """What a message with files adds for the model."""
     out: list[dict] = []

@@ -308,54 +308,6 @@ class PaperDetailOut(PaperOut):
     created_at: datetime
 
 
-class ConversationCreateIn(BaseModel):
-    scope: Literal["library", "paper"] = "library"
-    paper_id: str | None = None
-
-
-class ConversationOut(BaseModel):
-    id: str
-    scope: str
-    paper_id: str | None
-    paper_title: str | None
-    title: str
-    pinned: bool = False
-    created_at: datetime
-    updated_at: datetime
-
-
-class ConversationUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    pinned: bool | None = None
-
-
-class ChatCitation(BaseModel):
-    # None for sources found live on the web rather than in the library.
-    paper_id: str | None = None
-    title: str
-    quote: str
-    url: str | None = None
-
-
-class ChatMessageOut(BaseModel):
-    id: int
-    role: str
-    content: str
-    citations: list[ChatCitation] | None
-    # ReAct chain of thought: [{type: "thought"|"action", ...}]
-    steps: list[dict[str, Any]] | None = None
-    created_at: datetime
-
-
-class ChatMessageIn(BaseModel):
-    # No length cap: the model's context window is the only real limit, and
-    # oversize prompts fail gracefully at the provider instead of a 422 here.
-    content: str = Field(min_length=1)
-    # True when the user attached/uploaded files with this message: forces
-    # one library_search pass so the attached documents are always consulted.
-    search_library_first: bool = False
-
-
 class ExtractionColumn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     description: str = Field(min_length=1, max_length=400)
@@ -366,11 +318,6 @@ class ExtractionCreateIn(BaseModel):
     name: str = Field(default="", max_length=200)
     paper_ids: list[str] = Field(min_length=1, max_length=50)
     columns: list[ExtractionColumn] = Field(min_length=1, max_length=20)
-
-
-class ExtractionUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=200)
-    pinned: bool | None = None
 
 
 class ExtractionOut(BaseModel):

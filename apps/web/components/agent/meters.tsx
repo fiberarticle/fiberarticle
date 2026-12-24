@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Knob } from "@/components/agent/knob";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Loading } from "@/components/ui/matrix-loader";
 import { apiFetch } from "@/lib/api";
@@ -33,8 +34,6 @@ export function EffortPicker({
     setKept(level);
     onChange(level);
   }
-  // The knob is as wide as the space it needs at both ends.
-  const spot = (i: number) => `calc(18px + (100% - 36px) * ${i / (levels.length - 1)})`;
   return (
     <Popover>
       <PopoverTrigger className={toolButton} aria-label={`Effort: ${now ? EFFORTS[now] : "Auto"}`}>
@@ -59,7 +58,7 @@ export function EffortPicker({
                   onClick={() => (name === "Auto" ? onChange(null) : set(levels[at]))}
                   className={cn(
                     "cursor-pointer rounded-md px-2.5 py-1 transition-colors",
-                    on ? "bg-popover font-medium shadow-sm" : "text-muted-foreground"
+                    on ? "bg-popover font-medium shadow-sm dark:bg-foreground/12" : "text-muted-foreground"
                   )}
                 >
                   {name}
@@ -68,36 +67,13 @@ export function EffortPicker({
             })}
           </div>
         </div>
-        <div className={cn("relative mt-3.5 h-9 transition-opacity", now === null && "opacity-45")}>
-          <div className="absolute inset-y-1 inset-x-0 overflow-hidden rounded-lg bg-muted-foreground/15">
-            <div
-              className="h-full bg-[linear-gradient(90deg,#74b8ff,#0a66ff)] transition-[width] duration-200 ease-out"
-              style={{ width: spot(at) }}
-            />
-          </div>
-          {levels.map((level, i) => (
-            <span
-              key={level}
-              aria-hidden
-              className={cn("absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full", i < at ? "bg-white/60" : "bg-muted-foreground/40")}
-              style={{ left: spot(i) }}
-            />
-          ))}
-          <span
-            aria-hidden
-            className="ag-knob absolute inset-y-0 w-[26px] -translate-x-1/2 rounded-lg border border-black/10 bg-white shadow-[0_1px_4px_rgba(0,0,0,0.2)] transition-[left] duration-200 ease-out"
-            style={{ left: spot(at) }}
-          />
-          <input
-            type="range"
-            min={0}
-            max={levels.length - 1}
-            step={1}
+        <div className="-mb-3 mt-6">
+          <Knob
+            stops={levels.map((l) => EFFORTS[l])}
             value={at}
-            aria-label="Effort"
-            aria-valuetext={EFFORTS[levels[at]]}
-            onChange={(e) => set(levels[Number(e.target.value)])}
-            className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
+            label="Effort"
+            dim={now === null}
+            onChange={(i) => set(levels[i])}
           />
         </div>
         <p className="mt-2.5 text-xs leading-5 text-muted-foreground">

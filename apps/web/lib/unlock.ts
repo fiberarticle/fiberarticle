@@ -159,7 +159,7 @@ export function useUnlock(onUnlocked: (status: BillingStatus) => void) {
         description: order.description,
         image: CHECKOUT_LOGO,
         prefill: { name: order.name, email: order.email },
-        // The logo palette's blue, the same accent the Assistant uses.
+        // The logo palette's blue.
         theme: { color: "#4f90e4" },
         modal: {
           // Closing by accident mid-payment is easy on a phone; ask first.

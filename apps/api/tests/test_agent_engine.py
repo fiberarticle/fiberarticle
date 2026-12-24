@@ -392,7 +392,7 @@ async def test_provider_errors_are_told_in_plain_words_and_can_be_retried(world)
     world.script(litellm.AuthenticationError("bad key sk-secret", "openai", "test"))
     await world.chat("go")
     session = await world.run()
-    assert session["status"] == "failed" and "Check the key" in session["error"] and "sk-secret" not in session["error"]
+    assert session["status"] == "failed" and "refused the key" in session["error"] and "sk-secret" not in session["error"]
     world.script(says("Works now."))
     assert (await world.run())["status"] == "idle"
     assert await world.answer() == "Works now."
@@ -441,3 +441,27 @@ async def test_another_user_cannot_be_reached(world):
     await world.run()
     results = [m["content"] for m in script.seen[1] if m["role"] == "tool"]
     assert len(results) == 5 and not any("secret" in r for r in results)
+
+
+@in_world
+async def test_giving_up_after_one_failure_is_sent_back_once(world):
+    def broken(ctx, a):
+        raise ToolError("There is no such file.")
+
+    fake(world, "look", broken)
+    script = world.script(
+        says("", ("look", {})), says("I could not do it."), says("", ("look", {"again": 1})), says("Two ways failed: the file is missing.")
+    )
+    await world.chat("go")
+    await world.run()
+    assert len(script.seen) == 4 and "try another way" in script.seen[2][-1]["content"]
+    assert await world.answer() == "Two ways failed: the file is missing."
+
+
+@in_world
+async def test_words_beside_the_result_are_the_answer(world):
+    fake(world, "show_result", lambda ctx, a: "The user now sees it.")
+    script = world.script(says("Here is your map.", ("show_result", {})), says(""), says("never asked"))
+    await world.chat("go")
+    await world.run()
+    assert len(script.seen) == 2 and not [m for m in await world.log() if m.data.get("nudge") or m.data.get("empty")]

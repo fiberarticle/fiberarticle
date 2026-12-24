@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from db import fetch_all
 from harness import sandbox
-from harness.files import folder, picture_part
+from harness.files import folder, picture_facts
 from harness.tools.base import Context, Result, ToolError, clip, outside, tool
 
 _PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
@@ -180,9 +180,11 @@ async def _bring_files(ctx: Context) -> list[str]:
 
 @tool(
     "run_command",
-    """Run a command in the workspace, a Linux box with Python (numpy, pandas, matplotlib, seaborn, scipy,
+    """Run a command in the workspace, a Linux box where these are installed: Python (numpy, pandas, geopandas, matplotlib, seaborn, scipy,
     scikit-learn, statsmodels, sympy, networkx, Pillow, openpyxl, python-docx) and Node. pip install and npm install
-    work; no other network does. The user's attached files are in files/. Save figures as PNG files instead of
+    work; no other network does. The user's attached files are in files/. For any map
+    use geopandas with /maps/india-states.geojson (columns name, kind) or /maps/world.geojson (name, iso3,
+    continent); /maps/README.txt has an example. Save figures as PNG files instead of
     showing them. A program that waits for input or never ends is stopped.""",
     RunCommand,
     lambda a: a.purpose,
@@ -207,8 +209,15 @@ async def run_command(ctx: Context, a: RunCommand) -> Result:
         lines.append(f"Attached files copied in: {', '.join(brought)}")
     if output:
         lines.append(outside(output, "the command"))
+    if "/maps/" in done.output and "No such file" in done.output:
+        lines.append("In /maps there are only india-states.geojson, world.geojson and README.txt. Use those and run it again.")
     if changed:
         lines.append("New or changed files: " + clip(", ".join(changed[:60]), 2000))
+    for picture in pictures[:6]:
+        try:
+            lines.append(f"{picture}: {await _facts(ctx, picture)}.")
+        except ToolError as exc:
+            lines.append(str(exc))
     if pictures:
         lines.append("The user sees none of these yet. Check a figure with look_at_picture, then use show_result.")
     return Result(
@@ -219,6 +228,22 @@ async def run_command(ctx: Context, a: RunCommand) -> Result:
         },
         error=done.code != 0 or bool(done.stopped),
     )
+
+
+async def _facts(ctx: Context, path: str) -> str:
+    """What the picture is like. ToolError when there is nothing on it."""
+    try:
+        data = await asyncio.to_thread(sandbox.read_bytes, ctx.session_id, path, 40 * 1024 * 1024)
+        blank, said = await asyncio.to_thread(picture_facts, data)
+    except (OSError, sandbox.Outside):
+        raise await _missing(ctx, path) from None
+    except ValueError:
+        raise ToolError("This picture file is damaged. Make it again.") from None
+    if blank:
+        raise ToolError(
+            f"{path} is blank ({said}). Do not show it. Find out why nothing was drawn, repair the program and run it again."
+        )
+    return said
 
 
 class LookAt(BaseModel):
@@ -237,15 +262,8 @@ async def look_at_picture(ctx: Context, a: LookAt) -> Result:
     path = _path(ctx, a.path)
     if not is_picture(path):
         raise ToolError("This is not a picture file.")
-    try:
-        data = await asyncio.to_thread(sandbox.read_bytes, ctx.session_id, path, 40 * 1024 * 1024)
-        # Opened here only to find out whether it is a picture at all.
-        await asyncio.to_thread(picture_part, data)
-    except (OSError, sandbox.Outside):
-        raise await _missing(ctx, path) from None
-    except ValueError:
-        raise ToolError("This picture file is damaged.") from None
-    return Result(f"The picture {path} follows.", {"path": path, "look": path, "pictures": [path]})
+    said = await _facts(ctx, path)
+    return Result(f"The picture {path} follows. In words: {said}.", {"path": path, "look": path, "pictures": [path]})
 
 
 class ShowResult(BaseModel):
@@ -276,6 +294,8 @@ async def show_result(ctx: Context, a: ShowResult) -> Result:
         raise await _missing(ctx, path) from None
     if not head:
         raise ToolError(f"{path} is empty.")
+    if is_picture(path):
+        await _facts(ctx, path)
     end = PurePosixPath(path).suffix.lower()
     kind = (
         "page" if end in (".html", ".htm", ".svg")

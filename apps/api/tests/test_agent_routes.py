@@ -234,3 +234,21 @@ async def test_only_levels_the_model_has_are_used(world):
         assert (await client.patch(f"/sessions/{made['id']}", json={"effort": "ultra"})).status_code == 422
         world.session = made["id"]
         assert [m.content for m in await world.log() if m.role == "assistant"] == ["high", "None", "None"]
+
+
+@in_world
+async def test_a_table_filled_from_papers_can_be_opened_and_saved(world):
+    rows = [{"paper_id": "p1", "title": "Eyes, a study", "year": 2024, "cells": {"n": {"value": "120", "quote": "We asked 120 people"}}}]
+    made = await db.fetch_one(
+        "INSERT INTO extractions (user_id, name, columns, paper_ids, rows, status) VALUES (%s, 'My table', %s, %s, %s, 'ready') RETURNING id",
+        world.user, db.jsonb([{"name": "n", "description": "How many people"}]), db.jsonb(["p1"]), db.jsonb(rows),
+    )
+    async with page(world) as client:
+        got = (await client.get(f"/tables/{made['id']}")).json()
+        assert got["name"] == "My table" and got["rows"] == rows
+        page_ = (await client.get(f"/tables/{made['id']}/csv")).text.splitlines()
+        assert page_ == ["Paper,Year,n,n (source quote)", '"Eyes, a study",2024,120,We asked 120 people']
+        assert (await client.get("/tables/nothing")).status_code == 404
+    async with page(world, "someone-else") as other:
+        assert (await other.get(f"/tables/{made['id']}")).status_code == 404
+        assert (await other.get(f"/tables/{made['id']}/csv")).status_code == 404

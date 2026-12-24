@@ -19,8 +19,6 @@ logger = logging.getLogger("fiberarticle.titles")
 # Whitelist of (table, column) targets a title task may write to.
 _TARGETS: dict[str, tuple[str, str]] = {
     "run": ("runs", "title"),
-    "conversation": ("conversations", "title"),
-    "extraction": ("extractions", "name"),
     "agent": ("agent_sessions", "title"),
 }
 

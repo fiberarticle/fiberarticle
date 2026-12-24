@@ -9,9 +9,7 @@
 import {
   ClipboardCheck,
   LibraryBig,
-  MessagesSquare,
   PenLine,
-  Table2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -158,77 +156,6 @@ export function CompassArt({ className }: { className?: string }) {
             fill="color-mix(in oklab, var(--leaf) 20%, transparent)"
           />
         </g>
-      </g>
-    </svg>
-  );
-}
-
-/** Two chat bubbles: Ask, the paper Assistant. */
-export function AskArt({ className }: { className?: string }) {
-  return (
-    <ChalkArt
-      id="ask"
-      icon={MessagesSquare}
-      color="#4f90e4"
-      label="Question and answer"
-      className={className}
-    />
-  );
-}
-
-/** A data table: Extract. */
-export function ExtractArt({ className }: { className?: string }) {
-  return (
-    <ChalkArt
-      id="extract"
-      icon={Table2}
-      color="#9a6b45"
-      label="Data table"
-      className={className}
-    />
-  );
-}
-
-/** Chat bubbles over an open book: the paper Assistant. */
-export function AssistantArt({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 200 140"
-      className={className}
-      role="img"
-      aria-label="Conversation about an open book"
-    >
-      <g stroke="var(--muted-foreground)" {...strokeProps()}>
-        <path
-          d="M56 108 c14 -8 34 -8 44 0 c10 -8 30 -8 44 0 v-46 c-14 -8 -34 -8 -44 0 c-10 -8 -30 -8 -44 0 Z"
-          fill="var(--card)"
-        />
-        <line x1="100" y1="62" x2="100" y2="108" />
-        <line x1="66" y1="72" x2="90" y2="72" />
-        <line x1="66" y1="82" x2="88" y2="82" />
-        <line x1="110" y1="72" x2="134" y2="72" />
-        <line x1="110" y1="82" x2="132" y2="82" />
-      </g>
-      <g>
-        <g stroke="var(--leaf)" {...strokeProps(1.8)}>
-          <rect
-            x="118"
-            y="24"
-            width="46"
-            height="26"
-            rx="9"
-            fill="color-mix(in oklab, var(--leaf) 9%, transparent)"
-          />
-          <path d="M130 50 l-4 8 l12 -8" fill="var(--background)" />
-          <line className="fa-art-draw" pathLength={60} x1="128" y1="34" x2="154" y2="34" />
-          <line className="fa-art-draw" pathLength={60} x1="128" y1="41" x2="148" y2="41" />
-        </g>
-      </g>
-      <g stroke="var(--border)" {...strokeProps(1.5)}>
-        <rect x="42" y="34" width="34" height="20" rx="7" fill="var(--card)" />
-        <path d="M56 54 l3 6 l6 -6" fill="var(--card)" />
-        <line x1="50" y1="42" x2="68" y2="42" />
-        <line x1="50" y1="47" x2="62" y2="47" />
       </g>
     </svg>
   );

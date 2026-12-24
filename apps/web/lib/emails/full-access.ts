@@ -48,7 +48,7 @@ export interface FullAccessEmailProps {
 }
 
 export const FEATURES =
-  "the Researcher, the Literature Reviewer, the Article Writer, the AI Assistant and Extract";
+  "the Researcher, the Literature Reviewer and the Article Writer";
 
 const METHOD_LABEL: Record<string, string> = {
   upi: "UPI",

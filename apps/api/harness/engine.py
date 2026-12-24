@@ -143,6 +143,10 @@ class Engine:
             if told["plan"]:
                 # It had answered already and only put its list in order.
                 return None
+            before = [m for m in turn if m.role == "assistant" and m.id < last.id][-1:]
+            if before and before[0].content.strip() and {c["name"] for c in before[0].calls} <= {"show_result", "give_download"}:
+                # It said it all when it showed the result.
+                return None
             if told["empty"] < 2:
                 return "empty", "[Your last reply was empty. Go on with the work, or give your answer now.]"
             await self.log.mark(last, empty=True)
@@ -171,6 +175,14 @@ class Engine:
                     "now. If one cannot be done or is no longer needed, update the list and "
                     "tell the user plainly what was not done and why.]"
                 )
+        steps = [m for m in turn if m.role == "tool" and m.id < last.id]
+        if steps and steps[-1].data.get("error") and not told["failed"]:
+            # Not what the user should read when the second way works.
+            await self.log.mark(last, replaced=True)
+            return "failed", (
+                "[Your last step did not work, and you stopped there. Read its message again and try another way. "
+                "Give up only when a second way fails too, and then say plainly what is missing.]"
+            )
         ending = re.split(r"(?<=[.!?])\s+", text)[-1]
         if (
             len(text) < 500

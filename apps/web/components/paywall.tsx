@@ -48,16 +48,6 @@ const FEATURES = [
     body: "researches your topic, then writes a full manuscript.",
   },
   {
-    accent: "#4f90e4",
-    title: "AI Assistant",
-    body: "answers your research questions with citations from real papers.",
-  },
-  {
-    accent: "#d49a63",
-    title: "Extract",
-    body: "fills your own columns from papers, with a quote for every cell.",
-  },
-  {
     accent: "#ffd98a",
     title: "Every export",
     body: "Word, PDF, LaTeX and HTML, in your journal\u2019s template.",
