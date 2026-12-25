@@ -25,6 +25,7 @@ from starlette.background import BackgroundTask
 from db import execute, fetch_all, fetch_one
 from harness import connectors, files, runner, sandbox, store, tables
 from harness.skills import SKILLS
+from harness.tools.base import ToolError
 from harness.tools.work import content_type
 from harness.tools.write import undo
 from llm.abilities import learn, levels
@@ -181,7 +182,7 @@ async def _room(user_id: str) -> None:
         raise HTTPException(429, "The agent is very busy right now. Please send this again in a minute.")
 
 
-async def _add(session: dict, body: NewMessage, user_id: str) -> None:
+async def _add(session: dict, body: NewMessage, user_id: str, room: bool = True) -> None:
     session_id = str(session["id"])
     attached = []
     if body.file_ids:
@@ -198,7 +199,7 @@ async def _add(session: dict, body: NewMessage, user_id: str) -> None:
         if len(attached) < len(set(body.file_ids)):
             raise HTTPException(409, "A file has not finished uploading. Wait a moment and send again.")
     working = runner.is_working(session_id)
-    if not working:
+    if room and not working:
         await _room(user_id)
     await store.add_message(
         session_id, user_id, "user", body.text.strip(),
@@ -218,6 +219,65 @@ async def send(session_id: str, body: NewMessage, user_id: str = AgentUser) -> d
     return {"ok": True}
 
 
+async def _message(session_id: str, message_id: int, user_id: str) -> tuple[dict, dict]:
+    session = await _own(session_id, user_id)
+    message = await runner.said(session_id, message_id)
+    if message is None:
+        raise HTTPException(404, "This message is not in the chat any more.")
+    return session, message
+
+
+@router.post("/sessions/{session_id}/messages/{message_id}/rewind")
+async def rewind(session_id: str, message_id: int, user_id: str = AgentUser) -> dict:
+    """Take a message and everything after it out of the chat. Returns the
+    message, so that nothing the user wrote is lost."""
+    _, message = await _message(session_id, message_id, user_id)
+    await runner.rewind(session_id, message_id)
+    return {"text": message["text"], "files": message["files"]}
+
+
+class Changed(BaseModel):
+    text: str = Field(max_length=2_000_000)
+
+
+@router.post("/sessions/{session_id}/messages/{message_id}/edit", status_code=202)
+async def edit(session_id: str, message_id: int, body: Changed, user_id: str = AgentUser) -> dict:
+    """Send a message again with other words, and go on from there."""
+    session, message = await _message(session_id, message_id, user_id)
+    new = NewMessage(text=body.text, file_ids=[f["id"] for f in message["files"]])
+    # Everything that could refuse it comes first: afterwards the old message
+    # is gone.
+    await _check(new, user_id)
+    if not runner.is_working(session_id):
+        await _room(user_id)
+    await runner.rewind(session_id, message_id)
+    await _add(await _own(session_id, user_id), new, user_id, room=False)
+    return {"ok": True}
+
+
+@router.post("/sessions/{session_id}/messages/{message_id}/fork", status_code=201)
+async def fork(session_id: str, message_id: int, user_id: str = AgentUser) -> dict:
+    """A new chat from this point. The first one stays as it is."""
+    session, _ = await _message(session_id, message_id, user_id)
+    if session["temporary"]:
+        raise HTTPException(409, "A temporary chat is not kept, so it cannot be forked.")
+    try:
+        made, message = await runner.fork(session, message_id)
+    except ToolError as exc:
+        raise HTTPException(507, str(exc))
+    return {"id": made, "text": message["text"], "files": message["files"]}
+
+
+@router.get("/sessions/{session_id}/compactions/{at}")
+async def compaction(session_id: str, at: int, user_id: str = AgentUser) -> dict:
+    """The notes that took the place of the older part of a chat."""
+    session = await _own(session_id, user_id)
+    for entry in session["compactions"]:
+        if entry["at"] == at:
+            return {"summary": entry["summary"]}
+    raise HTTPException(404, "These notes are not there any more.")
+
+
 class SessionChange(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     pinned: bool | None = None
@@ -233,6 +293,8 @@ async def change_session(session_id: str, body: SessionChange, user_id: str = Ag
         values["effort"] = None
     if values:
         await store.update_session(session_id, **values)
+        # A new name shows at once wherever this chat is open.
+        runner.hub(session_id).saved()
     return _session(await _own(session_id, user_id))
 
 
@@ -339,8 +401,16 @@ async def _news(session_id: str, after: int) -> dict | None:
     hidden = await fetch_all(
         "SELECT id FROM agent_messages WHERE session_id = %s AND data ? 'replaced'", session_id
     )
+    # The newest message the page may still have: what it holds between this
+    # one and `after` was taken out by a rewind.
+    left = await fetch_one("SELECT max(id) AS id FROM agent_messages WHERE session_id = %s AND id <= %s", session_id, after)
     return {
         "type": "messages",
+        "after": after,
+        "kept": left["id"] or 0,
+        "compactions": [
+            {"at": c["at"], "time": c["time"], "before": c["before"], "after": c["after"]} for c in session["compactions"]
+        ],
         "session": json.loads(_session(session).model_dump_json()),
         "messages": [_shown(r) for r in rows],
         "hidden": [r["id"] for r in hidden],

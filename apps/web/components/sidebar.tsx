@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import posthog from "posthog-js";
 import {
-  ClipboardCheck,
   ChevronRight,
   CreditCard,
   Lock,
@@ -19,9 +18,7 @@ import {
   PinOff,
   Settings,
   ShieldCheck,
-  SquarePen,
   Trash2,
-  Search,
   X,
 } from "lucide-react";
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
@@ -44,6 +41,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { AgentIcon } from "@/components/agent/agent-icon";
+import { NewTaskIcon, ResearcherIcon, ReviewerIcon, WriterIcon } from "@/components/feature-icons";
 import type { AgentSession } from "@/lib/agent";
 import { apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -137,7 +135,7 @@ const SECTIONS: SectionDef[] = [
   runsSection(
     "researcher",
     "Researcher",
-    Search,
+    ResearcherIcon,
     "#fca91e",
     "/researcher",
     "research"
@@ -145,7 +143,7 @@ const SECTIONS: SectionDef[] = [
   runsSection(
     "review",
     "Literature Reviewer",
-    ClipboardCheck,
+    ReviewerIcon,
     "#50c158",
     "/literature-reviewer",
     "literature_review"
@@ -153,7 +151,7 @@ const SECTIONS: SectionDef[] = [
   {
     key: "writer",
     label: "Article Writer",
-    icon: SquarePen,
+    icon: WriterIcon,
     accent: "#ff7db1",
     landing: "/article-writer",
     load: async () =>
@@ -208,6 +206,7 @@ function HistoryRow({
         autoFocus
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.target.select()}
         onBlur={commitRename}
         onKeyDown={(e) => {
           if (e.key === "Enter") commitRename();
@@ -216,7 +215,14 @@ function HistoryRow({
             setEditing(false);
           }
         }}
-        className="w-full rounded-lg border border-ring bg-transparent px-2 py-1 text-[13px] outline-none"
+        aria-label="New name"
+        // The name as it stands in the row, only with a caret in it.
+        className={cn(
+          "w-full rounded-lg px-2 py-1.5 text-[13px] outline-none",
+          active
+            ? "bg-[color-mix(in_oklab,var(--primary)_12%,transparent)] font-medium text-primary"
+            : "bg-transparent text-foreground"
+        )}
       />
     );
   }
@@ -546,7 +552,12 @@ export function Sidebar({
   React.useEffect(() => {
     if (locked) return;
     const interval = setInterval(loadAll, 20_000);
-    return () => clearInterval(interval);
+    // Something was renamed on its own page.
+    window.addEventListener("fa:history", loadAll);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("fa:history", loadAll);
+    };
   }, [loadAll, locked]);
 
   function onMutate(
@@ -682,7 +693,7 @@ export function Sidebar({
         <Wordmark href="/dashboard" />
         <Link href="/dashboard" aria-label="New Task">
           <Button size="icon-sm">
-            <SquarePen />
+            <NewTaskIcon />
           </Button>
         </Link>
       </header>
@@ -727,7 +738,7 @@ export function Sidebar({
             </div>
             <Link href="/dashboard">
               <Button className="w-full justify-start">
-                <SquarePen />
+                <NewTaskIcon />
                 New Task
               </Button>
             </Link>
@@ -792,14 +803,14 @@ export function Sidebar({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button size="icon-sm" aria-label="New Task">
-                    <SquarePen />
+                    <NewTaskIcon />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="right">New Task</TooltipContent>
               </Tooltip>
             ) : (
               <Button className="w-full justify-start">
-                <SquarePen />
+                <NewTaskIcon />
                 New Task
               </Button>
             )}

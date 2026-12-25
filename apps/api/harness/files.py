@@ -18,6 +18,7 @@ import io
 import json
 import logging
 import re
+import os
 import shutil
 import sys
 import threading
@@ -524,6 +525,38 @@ async def pick_up() -> None:
 async def discard(file_ids: list[str]) -> None:
     for file_id in file_ids:
         await asyncio.to_thread(shutil.rmtree, folder(file_id), ignore_errors=True)
+
+
+async def copy(file_ids: list[str], user_id: str, session_id: str) -> dict[str, str]:
+    """The same files for another chat, so that deleting one chat does not
+    take them from the other. Returns the new id of each."""
+    new = {}
+    for file_id in file_ids:
+        row = await fetch_one(
+            """
+            INSERT INTO agent_files (user_id, session_id, name, kind, size, received, status, error, text, facts, paper_id)
+            SELECT user_id, %s, name, kind, size, received, status, error, text, facts, paper_id FROM agent_files
+             WHERE id::text = %s AND user_id = %s AND status <> 'uploading' RETURNING id, status
+            """,
+            session_id, file_id, user_id,
+        )
+        if row is None:
+            continue
+        made = str(row["id"])
+        if folder(file_id).exists():
+            # Stored files are never changed, so both may share the disk space.
+            await asyncio.to_thread(shutil.copytree, folder(file_id), folder(made), copy_function=_link, dirs_exist_ok=True)
+        if row["status"] == "reading":
+            start_reading(made)
+        new[file_id] = made
+    return new
+
+
+def _link(source: str, target: str) -> None:
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copy2(source, target)
 
 
 async def write_down(data: bytes) -> str:

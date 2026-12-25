@@ -15,7 +15,7 @@ from app_settings import app_settings
 from config import get_settings
 from db import execute, fetch_all, fetch_one
 from harness import connectors, files, sandbox, store
-from harness.context import View, breakdown
+from harness.context import View, breakdown, holds
 from harness.engine import Engine, Limits, Screen
 from harness.prompt import system_prompt
 from harness.tools.connected import section
@@ -43,6 +43,8 @@ class Hub(Screen):
         self.words = ""
         self.thinking = ""
         self.steps: dict[str, dict] = {}
+        # The older part of the chat is being made into notes right now.
+        self.compacting = False
         self.readers: set[asyncio.Queue] = set()
 
     def send(self, event: dict) -> None:
@@ -51,7 +53,7 @@ class Hub(Screen):
                 queue.put_nowait(event)
 
     def snapshot(self) -> dict:
-        return {"type": "live", "text": self.words, "thoughts": self.thinking, "steps": list(self.steps.values())}
+        return {"type": "live", "text": self.words, "thoughts": self.thinking, "steps": list(self.steps.values()), "compacting": self.compacting}
 
     async def text(self, piece: str) -> None:
         self.words += piece
@@ -73,6 +75,12 @@ class Hub(Screen):
         step = self.steps.setdefault(call_id, {"id": call_id})
         step.update(line=line, facts=facts)
         self.send({"type": "progress", "id": call_id, "line": line, "facts": facts})
+
+    async def compact(self, on: bool) -> None:
+        self.compacting = on
+        self.send({"type": "compacting", "on": on})
+        if not on:
+            self.saved()
 
     def saved(self) -> None:
         """Something was written to the database: readers fetch it there."""
@@ -156,6 +164,25 @@ async def _close(session: dict, live: Hub) -> None:
     await log.refresh()
     if live.words.strip():
         await log.add("assistant", live.words.strip(), {"calls": [], "stopped": True})
+    await _finish(log)
+    await _count(session_id, log, user_id, await _mode(user_id))
+    live.words, live.thinking = "", ""
+    live.steps.clear()
+    live.compacting = False
+    await store.update_session(session_id, status="idle", restarts=0)
+    live.saved()
+
+
+async def _mode(user_id: str) -> str:
+    try:
+        return (await resolve_for_agent(user_id)).mode
+    except LlmNotConfigured:
+        return ""
+
+
+async def _finish(log: store.DbLog) -> None:
+    """No step may stay without an end: it would be run when the chat goes on."""
+    session_id = log.session_id
     done = {m.data.get("call_id") for m in log.messages if m.role == "tool"}
     for message in log.messages:
         for call in message.calls:
@@ -167,10 +194,77 @@ async def _close(session: dict, live: Hub) -> None:
     await execute("UPDATE agent_requests SET answer = '{\"stopped\": true}' WHERE session_id = %s AND answer IS NULL", session_id)
     if log.messages and log.messages[-1].role != "assistant":
         await log.add("assistant", "", {"calls": [], "stopped": True})
-    live.words, live.thinking = "", ""
-    live.steps.clear()
-    await store.update_session(session_id, status="idle", restarts=0)
-    live.saved()
+
+
+async def said(session_id: str, message_id: int) -> dict | None:
+    """A message the user wrote in this chat, with its files."""
+    row = await fetch_one(
+        "SELECT id, content, data FROM agent_messages WHERE id = %s AND session_id = %s AND role = 'user' AND NOT data ? 'nudge'",
+        message_id, session_id,
+    )
+    return {"id": row["id"], "text": row["content"], "files": row["data"].get("files") or []} if row else None
+
+
+async def rewind(session_id: str, message_id: int) -> None:
+    """Stop, and take this message and everything after it out of the chat.
+    Files, articles and research that were made in the meantime stay."""
+    await stop(session_id)
+    session = await store.get_session(session_id)
+    log = store.DbLog(session_id, session["user_id"])
+    await log.refresh()
+    # What was used stays used, also when its messages are gone.
+    await _count(session_id, log, session["user_id"], await _mode(session["user_id"]))
+    await store.cut(session_id, message_id)
+    log = store.DbLog(session_id, session["user_id"])
+    await log.refresh()
+    if log.messages:
+        await _finish(log)
+    kept = [c for c in session["compactions"] if c["upto"] < message_id]
+    sent, got = _tokens(log, kept)
+    await store.update_session(
+        session_id, status="idle", error=None, plan=[], restarts=0, compactions=kept,
+        summary=kept[-1]["summary"] if kept else None, summary_upto=kept[-1]["upto"] if kept else 0,
+        cleared_upto=min(session["cleared_upto"], message_id - 1), tokens_in=sent, tokens_out=got,
+    )
+    hub(session_id).saved()
+
+
+async def fork(session: dict, message_id: int) -> tuple[str, dict]:
+    """A new chat that knows everything said before a message. Returns its id
+    and the message, for the user to send there as it is or changed."""
+    source, user_id = str(session["id"]), session["user_id"]
+    if not await files.room_on_disk(await asyncio.to_thread(sandbox.taken, source)):
+        raise ToolError("There is no room for a copy of this chat right now. Try again later.")
+    message = await said(source, message_id)
+    made = await store.copy_until(session, message_id, f"{session['title'][:190]} (fork)")
+    try:
+        log = store.DbLog(made, user_id)
+        await log.refresh()
+        if log.messages:
+            await _finish(log)
+        held = [f["id"] for m in log.messages for f in m.data.get("files") or []] + [f["id"] for f in message["files"]]
+        new = await files.copy(list(dict.fromkeys(held)), user_id, made)
+        for before, after in new.items():
+            await execute(
+                """
+                UPDATE agent_messages SET content = replace(content, %s, %s), data = replace(data::text, %s, %s)::jsonb
+                 WHERE session_id = %s AND (content LIKE %s OR data::text LIKE %s)
+                """,
+                before, after, before, after, made, f"%{before}%", f"%{before}%",
+            )
+            await execute(
+                "UPDATE agent_sessions SET summary = replace(summary, %s, %s), compactions = replace(compactions::text, %s, %s)::jsonb WHERE id = %s",
+                before, after, before, after, made,
+            )
+        message["files"] = [{**f, "id": new[f["id"]]} for f in message["files"] if f["id"] in new]
+        await sandbox.copy(source, made)
+        # Its past was paid for in the first chat.
+        sent, got = _tokens(log, (await store.get_session(made))["compactions"])
+        await store.update_session(made, tokens_in=sent, tokens_out=got)
+    except BaseException:
+        await forget(made)
+        raise
+    return made, message
 
 
 async def _turn(session_id: str) -> None:
@@ -208,7 +302,7 @@ async def _turn(session_id: str) -> None:
             context,
             await system_prompt(user_id, session["picked"], session["temporary"]),
             await tools_for(session),
-            View(session["summary"] or "", session["summary_upto"], session["cleared_upto"], save),
+            View(session["summary"] or "", session["summary_upto"], session["cleared_upto"], session["compactions"], save, live.compact),
             Limits(
                 steps=settings.agent_steps,
                 # Only the model we pay for has a limit.
@@ -243,6 +337,7 @@ async def _turn(session_id: str) -> None:
         _stopped.discard(session_id)
         live.steps.clear()
         live.words = live.thinking = ""
+        live.compacting = False
         live.saved()
         telemetry.capture(
             user_id, "agent turn finished",
@@ -268,13 +363,19 @@ async def context_of(session: dict, llm) -> dict:
     view = View(session["summary"] or "", session["summary_upto"], session["cleared_upto"])
     system = await system_prompt(user_id, session["picked"], session["temporary"])
     engine = Engine(Context(session_id, user_id, False, llm, log, hub(session_id).say), system, tools, view, Limits())
-    return breakdown(system, await section(user_id), log, view, engine.specs, window_of(llm), await engine.attached(wait=False))
+    return breakdown(system, await section(user_id), log, view, engine.specs, holds(llm), await engine.attached(wait=False))
+
+
+def _tokens(log: store.Log, compactions: list[dict]) -> tuple[int, int]:
+    """What the answers of a chat and the notes on it have used."""
+    tokens = [m.data.get("tokens") or [0, 0] for m in log.messages if m.role == "assistant"]
+    tokens += [c.get("tokens") or [0, 0] for c in compactions]
+    return sum(t[0] for t in tokens), sum(t[1] for t in tokens)
 
 
 async def _count(session_id: str, log: store.Log, user_id: str, mode: str) -> None:
-    tokens = [m.data.get("tokens") or [0, 0] for m in log.messages if m.role == "assistant"]
     before = await store.get_session(session_id)
-    sent, got = sum(t[0] for t in tokens), sum(t[1] for t in tokens)
+    sent, got = _tokens(log, before["compactions"])
     await store.update_session(session_id, tokens_in=sent, tokens_out=got)
     fresh = sent + got - before["tokens_in"] - before["tokens_out"]
     if mode == "fiberarticle_ai" and fresh > 0:

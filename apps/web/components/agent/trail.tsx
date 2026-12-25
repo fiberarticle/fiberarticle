@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import {
   Bookmark, BookMarked, BookOpen, ChevronRight, CircleHelp, Download, File as FileIcon, FileCheck2, Files, FlaskConical,
   Folder, Globe, Library, ListTodo, NotebookPen, Paintbrush, Pencil, Presentation, Search, Table2, Terminal, Undo2, Users,
@@ -11,7 +10,7 @@ import { Markdown } from "@/components/agent/markdown";
 import { titleOf, type Item, type Turn } from "@/components/agent/turns";
 import { VERBS } from "@/components/agent/verbs";
 import { TextShimmer } from "@/components/prompt-kit/text-shimmer";
-import { Button } from "@/components/ui/button";
+import { Option } from "@/components/agent/option";
 import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { formatTime, useNow, usePicture, workPath, type SourceRef } from "@/lib/agent";
 import { cn } from "@/lib/utils";
@@ -334,9 +333,7 @@ function Step({
       </button>
       {/* An article can be watched while it is being written. */}
       {running && typeof item.live?.facts?.document_id === "string" && (
-        <Button size="sm" variant="outline" asChild className="mt-2">
-          <Link href={`/article-writer/${item.live.facts.document_id}`}>Open the article</Link>
-        </Button>
+        <Option look="line" href={`/article-writer/${item.live.facts.document_id}`} className="mt-2">Open the article</Option>
       )}
       {more && (
         <Fold open={open}>
@@ -348,7 +345,7 @@ function Step({
 }
 
 /** One word after another while nothing else can be shown. */
-function Verb({ since }: { since: number }) {
+function Verb({ since, instead }: { since: number; instead?: string }) {
   const now = useNow(true);
   const [at, setAt] = React.useState(() => Math.floor(Math.random() * VERBS.length));
   React.useEffect(() => {
@@ -364,9 +361,9 @@ function Verb({ since }: { since: number }) {
       <span className="flex h-6 w-5 shrink-0 items-center justify-center text-muted-foreground">
         <MatrixLoader variant="twinkle" />
       </span>
-      <span role="status" className="sr-only">Working</span>
-      <span aria-hidden key={at} className="ag-swap">
-        <TextShimmer loader={false}>{VERBS[at]}</TextShimmer>
+      <span role="status" className="sr-only">{instead ?? "Working"}</span>
+      <span aria-hidden key={instead ?? at} className="ag-swap">
+        <TextShimmer loader={false}>{instead ?? VERBS[at]}</TextShimmer>
       </span>
       {seconds >= 3 && (
         <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{formatTime(seconds)}</span>
@@ -382,6 +379,7 @@ export const Trail = React.memo(function Trail({
   thoughts,
   writing,
   waiting,
+  compacting,
   onSource,
 }: {
   turn: Turn;
@@ -393,6 +391,8 @@ export const Trail = React.memo(function Trail({
   writing: boolean;
   /** Nothing moves until the user answers. */
   waiting: boolean;
+  /** The older part of the chat is being made into notes. */
+  compacting: boolean;
   onSource: (n: number) => void;
 }) {
   const busy = turn.live && !waiting;
@@ -455,7 +455,7 @@ export const Trail = React.memo(function Trail({
       </Fold>
       {busy && !running && !writing && (
         <div className={cn(count > 0 && "pt-3.5")}>
-          <Verb since={since} />
+          <Verb since={since} instead={compacting ? "Compacting the older part of this chat" : undefined} />
         </div>
       )}
     </div>

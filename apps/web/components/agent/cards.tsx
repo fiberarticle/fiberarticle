@@ -5,7 +5,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { ServiceLogo } from "@/components/agent/connectors";
 import { Fold } from "@/components/agent/trail";
 import { MatrixLoader } from "@/components/ui/matrix-loader";
-import { Button } from "@/components/ui/button";
+import { Option } from "@/components/agent/option";
 import type { OpenRequest, PlanStep, Question } from "@/lib/agent";
 import { cn } from "@/lib/utils";
 
@@ -132,9 +132,9 @@ export function Questions({
                 </div>
               ))}
             </dl>
-            <Button data-first className="self-start" loading={busy === "send"} onClick={() => send(given)}>
+            <Option look="main" data-first className="self-start" busy={busy === "send"} onClick={() => send(given)}>
               Submit answers
-            </Button>
+            </Option>
           </div>
         ) : (
           <>
@@ -194,15 +194,15 @@ export function Questions({
               </div>
             </div>
             {(question.several || given[at].text.trim() !== "") && (
-              <Button
-                size="sm"
+              <Option
+                look="main"
                 className="mt-2"
-                loading={busy === "send"}
+                busy={busy === "send"}
                 disabled={!ready(given[at])}
                 onClick={() => next(given)}
               >
                 {one ? "Send answer" : "Next"}
-              </Button>
+              </Option>
             )}
           </>
         )}
@@ -273,12 +273,12 @@ export function Approval({
         </pre>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button size="sm" loading={busy === "yes"} disabled={busy !== null} onClick={() => answer(true)}>
+        <Option look="main" busy={busy === "yes"} disabled={busy !== null} onClick={() => answer(true)}>
           {request.yes ?? "Allow"}
-        </Button>
-        <Button size="sm" variant="outline" loading={busy === "no"} disabled={busy !== null} onClick={() => answer(false)}>
+        </Option>
+        <Option look="line" busy={busy === "no"} disabled={busy !== null} onClick={() => answer(false)}>
           Not now
-        </Button>
+        </Option>
       </div>
     </div>
   );

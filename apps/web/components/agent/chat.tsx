@@ -4,16 +4,17 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ArrowDown, Check, Copy, Folder, Library, MessageCircleDashed, MoreHorizontal, Search, Trash2,
+  ArrowDown, Folder, Library, MessageCircleDashed, MoreHorizontal, Pencil, Search, Trash2,
 } from "lucide-react";
 import { Approval, Plan, Questions } from "@/components/agent/cards";
-import { Composer, fileIcon, useUploads, type ComposerHandle } from "@/components/agent/composer";
+import { Composer, useUploads, type ComposerHandle } from "@/components/agent/composer";
 import { Markdown } from "@/components/agent/markdown";
+import { AnswerActions, Compacted, Said, type OwnActions } from "@/components/agent/message";
+import { Option } from "@/components/agent/option";
 import { ContextMeter, EffortPicker } from "@/components/agent/meters";
 import { Panel, ResultCard, type View } from "@/components/agent/results";
 import { Trail } from "@/components/agent/trail";
 import { resultsOf, toTurns, type Turn } from "@/components/agent/turns";
-import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -21,8 +22,8 @@ import {
 import { Loading, MatrixLoader } from "@/components/ui/matrix-loader";
 import { apiFetch } from "@/lib/api";
 import {
-  followChat, formatSize, saveFile, usePicture, type AgentAbout, type AgentEvent, type AgentMessage, type AgentSession,
-  type Effort, type FileRef, type LiveStep, type OpenRequest, type Permission, type SourceRef,
+  followChat, type AgentAbout, type AgentEvent, type AgentMessage, type AgentSession,
+  type Compaction, type Effort, type FileRef, type LiveStep, type OpenRequest, type Permission, type SourceRef, type Upload,
 } from "@/lib/agent";
 import { cn } from "@/lib/utils";
 
@@ -37,10 +38,14 @@ interface Chat {
   text: string;
   thoughts: string;
   steps: LiveStep[];
+  compactions: Compaction[];
+  /** Its older part is being made into notes right now. */
+  compacting: boolean;
 }
 
 const EMPTY: Chat = {
   here: false, gone: false, session: null, messages: [], requests: [], sources: [], text: "", thoughts: "", steps: [],
+  compactions: [], compacting: false,
 };
 
 function follow(chat: Chat, event: AgentEvent | { type: "reset" } | { type: "session"; session: AgentSession }): Chat {
@@ -51,7 +56,10 @@ function follow(chat: Chat, event: AgentEvent | { type: "reset" } | { type: "ses
       return { ...chat, session: event.session };
     case "messages": {
       const hidden = new Set(event.hidden);
-      const known = new Set(chat.messages.map((m) => m.id));
+      // What a rewind took out, here or in another window.
+      const left = chat.messages.filter((m) => m.id <= event.kept || m.id > event.after);
+      const cut = left.length < chat.messages.length;
+      const known = new Set(left.map((m) => m.id));
       const fresh = event.messages.filter((m) => !known.has(m.id));
       const done = new Set(fresh.flatMap((m) => (m.role === "tool" ? [m.call_id] : [])));
       const said = fresh.some((m) => m.role === "assistant");
@@ -60,16 +68,19 @@ function follow(chat: Chat, event: AgentEvent | { type: "reset" } | { type: "ses
         here: true,
         session: event.session,
         messages:
-          fresh.length || hidden.size ? [...chat.messages, ...fresh].filter((m) => !hidden.has(m.id)) : chat.messages,
+          fresh.length || hidden.size || cut ? [...left, ...fresh].filter((m) => !hidden.has(m.id)) : chat.messages,
+        compactions: event.compactions.length || chat.compactions.length ? event.compactions : chat.compactions,
         requests: event.requests,
         sources: event.sources.length === chat.sources.length ? chat.sources : event.sources,
-        text: said ? "" : chat.text,
-        thoughts: said ? "" : chat.thoughts,
-        steps: done.size ? chat.steps.filter((s) => !done.has(s.id)) : chat.steps,
+        text: said || cut ? "" : chat.text,
+        thoughts: said || cut ? "" : chat.thoughts,
+        steps: cut ? [] : done.size ? chat.steps.filter((s) => !done.has(s.id)) : chat.steps,
       };
     }
     case "live":
-      return { ...chat, text: event.text, thoughts: event.thoughts, steps: event.steps };
+      return { ...chat, text: event.text, thoughts: event.thoughts, steps: event.steps, compacting: event.compacting };
+    case "compacting":
+      return { ...chat, compacting: event.on };
     case "text":
       return { ...chat, text: chat.text + event.text };
     case "thought":
@@ -90,6 +101,15 @@ function follow(chat: Chat, event: AgentEvent | { type: "reset" } | { type: "ses
 
 const TEMPORARY = "fa:agent-temporary";
 let openTemporary: string | null = null;
+/** What waits in the box of a chat that was made by a fork. */
+const drafts = new Map<string, { text: string; files: FileRef[] }>();
+
+/** A file that is on the server already, back in the box. */
+function asUpload(ref: FileRef): Upload {
+  const file = new File([], ref.name, { type: ref.kind });
+  Object.defineProperty(file, "size", { value: ref.size });
+  return { key: ref.id, file, id: ref.id, sent: ref.size, state: "ready" };
+}
 
 export function AgentChat({ firstName }: { firstName: string }) {
   const pathname = usePathname();
@@ -103,6 +123,10 @@ export function AgentChat({ firstName }: { firstName: string }) {
   const [problem, setProblem] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState<{ text: string; files: FileRef[]; after: number } | null>(null);
   const [stopping, setStopping] = React.useState(false);
+  // The message a rewind or an edit begins at, until the server has done it.
+  const [cutting, setCutting] = React.useState<number | null>(null);
+  const [naming, setNaming] = React.useState(false);
+  const toName = React.useRef(false);
   const [view, setView] = React.useState<View | null>(null);
   // For a chat that has not begun.
   const [temporary, setTemporary] = React.useState(false);
@@ -111,6 +135,7 @@ export function AgentChat({ firstName }: { firstName: string }) {
   const [permission, setPermission] = React.useState<Permission>("ask");
 
   const files = useUploads(about, setProblem);
+  const putBack = files.restore;
   const composer = React.useRef<ComposerHandle>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
   const [away, setAway] = React.useState(false);
@@ -131,6 +156,15 @@ export function AgentChat({ firstName }: { firstName: string }) {
     setLinked(true);
     setAway(false);
     setStopping(false);
+    setCutting(null);
+    setNaming(false);
+    const draft = id ? drafts.get(id) : undefined;
+    if (draft) {
+      drafts.delete(id!);
+      setText(draft.text);
+      putBack(draft.files.map(asUpload));
+      setTimeout(() => composer.current?.focus());
+    }
     if (!id) {
       setSending(null);
       return;
@@ -146,7 +180,7 @@ export function AgentChat({ firstName }: { firstName: string }) {
       clearTimeout(slow);
       stop();
     };
-  }, [id]);
+  }, [id, putBack]);
 
   // Leaving a temporary chat inside the app deletes it. Loading the page
   // again does not, and the server clears what is left after a day.
@@ -174,9 +208,16 @@ export function AgentChat({ firstName }: { firstName: string }) {
     if (!working) setStopping(false);
   }, [working]);
 
+  React.useEffect(() => {
+    if (cutting !== null && !chat.messages.some((m) => m.id === cutting)) setCutting(null);
+  }, [cutting, chat.messages]);
+
   const turns = React.useMemo(
-    () => toTurns(chat.messages, chat.steps, working),
-    [chat.messages, chat.steps, working]
+    () =>
+      cutting === null
+        ? toTurns(chat.messages, chat.steps, working)
+        : toTurns(chat.messages.filter((m) => m.id < cutting), [], false),
+    [chat.messages, chat.steps, working, cutting]
   );
 
   // Stay at the newest words unless the user has scrolled up to read.
@@ -242,6 +283,77 @@ export function AgentChat({ firstName }: { firstName: string }) {
     }
   }
 
+  // ------------------------------------------- going back to a message
+
+  async function rewind(message: { id: number; text: string; files: FileRef[] }) {
+    const before = { text, uploads: files.uploads };
+    setProblem(null);
+    setCutting(message.id);
+    // Nothing the user wrote is lost: it goes back into the box.
+    setText([message.text, before.text].filter((t) => t.trim()).join("\n\n"));
+    files.restore([...message.files.map(asUpload), ...before.uploads]);
+    composer.current?.focus();
+    try {
+      await apiFetch(`/v1/agent/sessions/${id}/messages/${message.id}/rewind`, { method: "POST" });
+    } catch (e) {
+      setCutting(null);
+      setText(before.text);
+      files.restore(before.uploads);
+      setProblem(e instanceof Error ? e.message : "That did not work. Try again.");
+    }
+  }
+
+  async function edit(message: { id: number; files: FileRef[] }, words: string) {
+    setProblem(null);
+    setCutting(message.id);
+    setSending({ text: words, files: message.files, after: newest });
+    stick.current = true;
+    try {
+      await apiFetch(`/v1/agent/sessions/${id}/messages/${message.id}/edit`, { method: "POST", body: JSON.stringify({ text: words }) });
+    } catch (e) {
+      setCutting(null);
+      setSending(null);
+      setText((now) => now || words);
+      setProblem(e instanceof Error ? e.message : "The message was not sent. Try again.");
+    }
+  }
+
+  async function fork(message: { id: number }) {
+    setProblem(null);
+    try {
+      const made = await apiFetch<{ id: string; text: string; files: FileRef[] }>(
+        `/v1/agent/sessions/${id}/messages/${message.id}/fork`,
+        { method: "POST" }
+      );
+      drafts.set(made.id, { text: made.text, files: made.files });
+      router.push(`/agent/${made.id}`);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : "That did not work. Try again.");
+    }
+  }
+
+  const actionsFor = (turn: Turn): OwnActions | undefined =>
+    turn.user && {
+      onRewind: () => void rewind(turn.user!),
+      onEdit: (words) => void edit(turn.user!, words),
+      onFork: session?.temporary ? undefined : () => fork(turn.user!),
+    };
+
+  async function rename(title: string) {
+    if (!session || title === session.title) return;
+    // Seen at once, and put back if it did not work.
+    tell({ type: "session", session: { ...session, title } });
+    try {
+      const next = await apiFetch<AgentSession>(`/v1/agent/sessions/${id}`, { method: "PATCH", body: JSON.stringify({ title }) });
+      tell({ type: "session", session: next });
+      // The list of chats in the side bar shows it too.
+      window.dispatchEvent(new Event("fa:history"));
+    } catch (e) {
+      tell({ type: "session", session });
+      setProblem(e instanceof Error ? e.message : "The name was not saved. Try again.");
+    }
+  }
+
   async function change(values: { permission?: Permission; effort?: Effort | "auto" }) {
     try {
       const next = await apiFetch<AgentSession>(`/v1/agent/sessions/${id}`, {
@@ -266,6 +378,7 @@ export function AgentChat({ firstName }: { firstName: string }) {
   const box = (
     <Composer
       ref={composer}
+      temporary={id ? (session?.temporary ?? temporary) : temporary}
       about={about}
       text={text}
       onText={setText}
@@ -330,15 +443,9 @@ export function AgentChat({ firstName }: { firstName: string }) {
       <div className={frame} {...dropZone(files.add)}>
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <div className="flex h-14 shrink-0 items-center justify-end px-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-pressed={temporary}
-              onClick={() => setTemporary(!temporary)}
-              className={cn(temporary && "bg-accent")}
-            >
+            <Option aria-pressed={temporary} onClick={() => setTemporary(!temporary)}>
               <MessageCircleDashed /> Temporary chat
-            </Button>
+            </Option>
           </div>
           <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-10 pt-[7svh] sm:px-6 md:pt-[13svh]">
             <h1 className="text-balance break-words text-center text-3xl font-medium tracking-tight sm:text-4xl">
@@ -366,18 +473,47 @@ export function AgentChat({ firstName }: { firstName: string }) {
         <header className="flex h-14 shrink-0 items-center gap-1 pl-4 pr-2 sm:pl-6">
           <p className="flex min-w-0 flex-1 items-center gap-2 font-medium">
             {session?.temporary && <MessageCircleDashed className="size-4 shrink-0 text-muted-foreground" />}
-            <span className="truncate">{session?.title}</span>
+            {naming && session ? (
+              <Name
+                title={session.title}
+                onDone={(title) => {
+                  setNaming(false);
+                  if (title) void rename(title);
+                }}
+              />
+            ) : (
+              <span
+                className="truncate"
+                title={session && !session.temporary ? "Double click to rename" : undefined}
+                onDoubleClick={() => session && !session.temporary && setNaming(true)}
+              >
+                {session?.title}
+              </span>
+            )}
           </p>
           {chat.sources.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setView({ kind: "sources" })}>
+            <Option onClick={() => setView({ kind: "sources" })}>
               <Library /> <span className="max-sm:sr-only">Sources</span> {chat.sources.length}
-            </Button>
+            </Option>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="More about this chat"><MoreHorizontal /></Button>
+              <Option icon aria-label="More about this chat"><MoreHorizontal /></Option>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              // The menu gives the focus back when it closes, which would end
+              // the naming before it began.
+              onCloseAutoFocus={(e) => {
+                if (!toName.current) return;
+                toName.current = false;
+                e.preventDefault();
+                setNaming(true);
+              }}
+            >
+              {session && !session.temporary && (
+                <DropdownMenuItem onSelect={() => (toName.current = true)}><Pencil /> Rename</DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={() => setView({ kind: "files" })}><Folder /> Files it made</DropdownMenuItem>
               <DropdownMenuItem
                 className="text-destructive [&_svg]:text-destructive"
@@ -400,6 +536,8 @@ export function AgentChat({ firstName }: { firstName: string }) {
               </p>
             ) : !chat.here && !sending ? (
               <Loading label="Opening the chat" className="min-h-[50svh]" />
+            ) : turns.length === 0 && !sending ? (
+              <p className="py-20 text-center text-muted-foreground">Nothing is said in this chat yet. Write below to begin.</p>
             ) : null}
             {turns.map((turn, i) => (
               <TurnView
@@ -411,6 +549,11 @@ export function AgentChat({ firstName }: { firstName: string }) {
                 onSource={openSource}
                 onOpen={setView}
                 onAgain={() => act("/again")}
+                actions={actionsFor(turn)}
+                compacted={chat.compactions.filter(
+                  (c) => c.at >= Number(turn.key) && !(turns[i + 1] && c.at >= Number(turns[i + 1].key))
+                )}
+                onProblem={setProblem}
               />
             ))}
             {sending && (
@@ -466,6 +609,40 @@ export function AgentChat({ firstName }: { firstName: string }) {
   );
 }
 
+/** The name of the chat, being changed in its place. */
+function Name({ title, onDone }: { title: string; onDone: (title: string | null) => void }) {
+  const [text, setText] = React.useState(title);
+  const box = React.useRef<HTMLInputElement>(null);
+  const over = React.useRef(false);
+  function done(value: string | null) {
+    // Leaving the box after Enter or Escape is not a second answer.
+    if (over.current) return;
+    over.current = true;
+    onDone(value?.trim() || null);
+  }
+  React.useEffect(() => {
+    box.current?.focus();
+    box.current?.select();
+  }, []);
+  return (
+    <input
+      ref={box}
+      value={text}
+      maxLength={200}
+      aria-label="Name of this chat"
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => done(text)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") done(text);
+        if (e.key === "Escape") done(null);
+      }}
+      // The name as it stands, only with a caret in it.
+      className="block w-full min-w-0 bg-transparent p-0 [font:inherit] [letter-spacing:inherit] text-inherit outline-none"
+    />
+  );
+}
+
 /** Files can be dropped anywhere on the chat. */
 function dropZone(add: (files: File[]) => void) {
   return {
@@ -481,75 +658,6 @@ function dropZone(add: (files: File[]) => void) {
   };
 }
 
-function Attached({ file }: { file: FileRef }) {
-  const picture = /^image(\/|$)|picture/.test(file.kind) && file.size < 60_000_000;
-  const { url } = usePicture(picture ? `/v1/agent/files/${file.id}/content?preview=true` : null);
-  const Icon = fileIcon(file.kind);
-  const save = () => saveFile(`/v1/agent/files/${file.id}/content`, file.name).catch(() => undefined);
-  if (url)
-    return (
-      <button type="button" onClick={save} aria-label={`Download ${file.name}`} className="cursor-pointer overflow-hidden rounded-xl border border-border">
-        <img src={url} alt={file.name} className="size-24 object-cover sm:size-28" />
-      </button>
-    );
-  return (
-    <button type="button" onClick={save} aria-label={`Download ${file.name}`} className="flex h-14 w-52 max-w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card p-2 text-left">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"><Icon className="size-5" strokeWidth={1.75} /></span>
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-medium">{file.name}</span>
-        <span className="block text-xs text-muted-foreground">{formatSize(file.size)}</span>
-      </span>
-    </button>
-  );
-}
-
-function Said({ text, files, note }: { text: string; files: FileRef[]; note?: string }) {
-  const [open, setOpen] = React.useState(false);
-  const long = text.length > 1400 || text.split("\n").length > 14;
-  return (
-    <div className="flex flex-col items-end gap-2">
-      {files.length > 0 && (
-        <div className="flex max-w-full flex-wrap justify-end gap-2">
-          {files.map((f) => <Attached key={f.id} file={f} />)}
-        </div>
-      )}
-      {text && (
-        <div className="max-w-[88%] rounded-3xl bg-muted px-4 py-2.5 sm:max-w-[80%]">
-          <p className={cn("whitespace-pre-wrap break-words leading-7 [overflow-wrap:anywhere]", long && !open && "line-clamp-[12]")}>{text}</p>
-          {long && (
-            <button type="button" onClick={() => setOpen(!open)} className="mt-1 cursor-pointer text-sm text-muted-foreground hover:text-foreground">
-              {open ? "Show less" : "Show all"}
-            </button>
-          )}
-        </div>
-      )}
-      {note && <p className="pr-1 text-xs text-muted-foreground">{note}</p>}
-    </div>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [done, setDone] = React.useState(false);
-  return (
-    <Button
-      size="icon-sm"
-      variant="ghost"
-      aria-label={done ? "Copied" : "Copy the answer"}
-      onClick={() =>
-        navigator.clipboard.writeText(text).then(() => {
-          setDone(true);
-          setTimeout(() => setDone(false), 1500);
-        }, () => undefined)
-      }
-    >
-      <span className="grid place-items-center [&>svg]:col-start-1 [&>svg]:row-start-1 [&>svg]:transition-[opacity,scale] [&>svg]:duration-200">
-        <Copy className={cn(done && "scale-50 opacity-0")} />
-        <Check className={cn(!done && "scale-50 opacity-0")} />
-      </span>
-    </Button>
-  );
-}
-
 function TurnView({
   turn,
   last,
@@ -558,6 +666,9 @@ function TurnView({
   onSource,
   onOpen,
   onAgain,
+  actions,
+  compacted,
+  onProblem,
 }: {
   turn: Turn;
   last: boolean;
@@ -566,6 +677,10 @@ function TurnView({
   onSource: (n: number) => void;
   onOpen: (view: View) => void;
   onAgain: () => Promise<void>;
+  actions?: OwnActions;
+  /** The times the older part was compacted during this turn. */
+  compacted: Compaction[];
+  onProblem: (text: string) => void;
 }) {
   const [trying, setTrying] = React.useState(false);
   const session = chat.session!;
@@ -584,7 +699,8 @@ function TurnView({
   const over = !turn.live && !turn.queued;
   return (
     <section className="flex min-w-0 flex-col gap-5">
-      {turn.user && <Said text={turn.user.text} files={turn.user.files} note={turn.queued ? "Waiting" : undefined} />}
+      {turn.user && <Said text={turn.user.text} files={turn.user.files} at={turn.user.at} actions={actions} note={turn.queued ? "Waiting" : undefined} />}
+      {compacted.map((entry) => <Compacted key={entry.at} session={session.id} entry={entry} />)}
       {(turn.items.length > 0 || turn.live) && (
         <Trail
           turn={turn}
@@ -593,6 +709,7 @@ function TurnView({
           thoughts={turn.live ? chat.thoughts : ""}
           writing={text !== ""}
           waiting={waiting && last}
+          compacting={turn.live && chat.compacting}
           onSource={onSource}
         />
       )}
@@ -608,11 +725,10 @@ function TurnView({
       {last && session.status === "failed" && (
         <Callout tone="error">
           <span className="block break-words">{session.error ?? "Something went wrong."}</span>
-          <Button
-            size="sm"
-            variant="outline"
+          <Option
+            look="line"
             className="mt-2"
-            loading={trying}
+            busy={trying}
             onClick={async () => {
               setTrying(true);
               await onAgain();
@@ -620,11 +736,11 @@ function TurnView({
             }}
           >
             Go on from here
-          </Button>
+          </Option>
         </Callout>
       )}
       {over && final && turn.answer && (
-        <div className="-mt-3 flex items-center"><CopyButton text={turn.answer} /></div>
+        <AnswerActions id={`${session.id}-${turn.key}`} text={turn.answer} at={turn.end ?? final.at} onProblem={onProblem} />
       )}
     </section>
   );

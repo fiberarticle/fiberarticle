@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { Fold } from "@/components/agent/trail";
 import { Button } from "@/components/ui/button";
+import { Option } from "@/components/agent/option";
 import { Callout } from "@/components/ui/callout";
 import { Loading } from "@/components/ui/matrix-loader";
 import { Switch } from "@/components/ui/switch";
@@ -106,9 +107,9 @@ function Card({ item, onChange, onProblem }: { item: Connector; onChange: (all: 
                 </li>
               ))}
             </ul>
-            <Button variant="outline" size="sm" className="mt-3" loading={busy === "remove"} onClick={() => act("remove")}>
+            <Option look="line" className="mt-3" busy={busy === "remove"} onClick={() => act("remove")}>
               Remove {item.title}
-            </Button>
+            </Option>
           </Fold>
         </div>
       )}

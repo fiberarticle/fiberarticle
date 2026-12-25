@@ -136,6 +136,25 @@ def lock(session_id: str) -> asyncio.Lock:
     return _locks[session_id]
 
 
+async def copy(source: str, target: str) -> None:
+    """Give another chat a workspace with the same files."""
+    home = workspace(source)
+    if not home.exists():
+        return
+    async with lock(source):
+        try:
+            await asyncio.to_thread(shutil.copytree, home, workspace(target), symlinks=True, dirs_exist_ok=True)
+        except shutil.Error:
+            # Sockets and pipes that programs left behind cannot be copied, and
+            # are of no use to anyone. Everything else was.
+            pass
+
+
+def taken(session_id: str) -> int:
+    """How much disk a workspace uses."""
+    return _space(workspace(session_id))
+
+
 async def discard(session_id: str) -> None:
     await asyncio.to_thread(shutil.rmtree, workspace(session_id), ignore_errors=True)
     _locks.pop(session_id, None)

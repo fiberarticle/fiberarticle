@@ -8,7 +8,7 @@ import {
   Mic, Plug, Plus, Square, X,
 } from "lucide-react";
 import { MatrixLoader } from "@/components/ui/matrix-loader";
-import { Button } from "@/components/ui/button";
+import { Option } from "@/components/agent/option";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   formatSize, formatTime, speechToText, uploadFile, type AgentAbout, type Permission, type Upload,
@@ -286,8 +286,8 @@ function CameraDialog({ onClose, onPhoto }: { onClose: () => void; onPhoto: (fil
             </span>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={onClose}>Close</Button>
-            {!problem && <Button disabled={!ready} onClick={take}>Take photo</Button>}
+            <Option onClick={onClose}>Close</Option>
+            {!problem && <Option look="main" disabled={!ready} onClick={take}>Take photo</Option>}
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -402,7 +402,7 @@ function Recorder({ onText, onClose, onProblem }: { onText: (text: string) => vo
               keep.current = true;
               recorder.current?.stop();
             }}
-            className={cn(round, "bg-foreground text-background")}
+            className={cn(round, "bg-primary text-primary-foreground hover:bg-primary-hover")}
           >
             <Check className="size-[18px]" />
           </button>
@@ -427,6 +427,8 @@ export const Composer = React.forwardRef<
     sending: boolean;
     stopping: boolean;
     placeholder: string;
+    /** This chat is not kept, which its dotted border says. */
+    temporary: boolean;
     skill: string | null;
     /** Only before the first message. */
     onSkill: ((name: string | null) => void) | null;
@@ -470,7 +472,12 @@ export const Composer = React.forwardRef<
   return (
     <div
       onClick={(e) => e.target === e.currentTarget && area.current?.focus()}
-      className="flex cursor-text flex-col rounded-[26px] border border-border bg-card p-2 transition-colors focus-within:border-muted-foreground/45"
+      className={cn(
+        "flex cursor-text flex-col rounded-[26px] bg-card transition-colors",
+        p.temporary
+          ? "border-2 border-dotted border-muted-foreground/60 p-[7px] focus-within:border-muted-foreground"
+          : "border border-border p-2 focus-within:border-muted-foreground/45"
+      )}
     >
       {uploads.length > 0 && (
         <ul className="flex max-h-[30svh] flex-wrap gap-2 overflow-y-auto p-1 pb-2">
@@ -537,7 +544,7 @@ export const Composer = React.forwardRef<
               <Mic className="size-5" strokeWidth={1.75} />
             </button>
             {p.working && !something ? (
-              <button type="button" aria-label="Stop" disabled={p.stopping} onClick={p.onStop} className={cn(round, "bg-foreground text-background")}>
+              <button type="button" aria-label="Stop" disabled={p.stopping} onClick={p.onStop} className={cn(round, "bg-muted text-foreground hover:bg-accent")}>
                 {p.stopping ? <MatrixLoader variant="orbit" /> : <Square className="size-3.5" fill="currentColor" />}
               </button>
             ) : (
@@ -546,7 +553,7 @@ export const Composer = React.forwardRef<
                 aria-label={p.working ? "Send, it is read after the current step" : "Send"}
                 disabled={!can}
                 onClick={p.onSend}
-                className={cn(round, can || p.sending ? "bg-foreground text-background" : "bg-muted text-muted-foreground")}
+                className={cn(round, can || p.sending ? "bg-primary text-primary-foreground hover:bg-primary-hover" : "bg-muted text-muted-foreground")}
               >
                 {p.sending || (loading && something) ? <MatrixLoader variant="orbit" label="Sending" /> : <ArrowUp className="size-5" />}
               </button>

@@ -36,6 +36,8 @@ SCHEMA = (
         summary_upto BIGINT NOT NULL DEFAULT 0,
         -- Tool results up to this message are left out of what the model sees.
         cleared_upto BIGINT NOT NULL DEFAULT 0,
+        -- One entry for each time it was compacted (harness/context.py).
+        compactions JSONB NOT NULL DEFAULT '[]',
         tokens_in BIGINT NOT NULL DEFAULT 0,
         tokens_out BIGINT NOT NULL DEFAULT 0,
         -- How often the current turn was picked up after an API restart.
@@ -44,6 +46,7 @@ SCHEMA = (
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )
     """,
+    "ALTER TABLE agent_sessions ADD COLUMN IF NOT EXISTS compactions JSONB NOT NULL DEFAULT '[]'",
     "CREATE INDEX IF NOT EXISTS agent_sessions_user_idx ON agent_sessions (user_id, updated_at DESC)",
     """
     CREATE TABLE IF NOT EXISTS agent_messages (
@@ -92,6 +95,10 @@ SCHEMA = (
         UNIQUE (session_id, key)
     )
     """,
+    # When it was found, so that going back in a chat takes it out again. Not
+    # known for sources from before this column, which therefore stay.
+    "ALTER TABLE agent_sources ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ",
+    "ALTER TABLE agent_sources ALTER COLUMN created_at SET DEFAULT now()",
     # An article as it was before each change the agent made.
     """
     CREATE TABLE IF NOT EXISTS document_versions (
@@ -238,6 +245,78 @@ def _clean(value: Any) -> Any:
     if isinstance(value, list):
         return [_clean(v) for v in value]
     return value
+
+
+async def cut(session_id: str, message_id: int) -> None:
+    """Take a message and everything after it out of a chat."""
+    first = await fetch_one("SELECT created_at FROM agent_messages WHERE id = %s", message_id)
+    for table in ("agent_requests", "agent_progress"):
+        await execute(
+            f"""
+            DELETE FROM {table} WHERE session_id = %s AND call_id IN (
+                SELECT c->>'id' FROM agent_messages m, jsonb_array_elements(COALESCE(m.data->'calls', '[]')) c
+                 WHERE m.session_id = %s AND m.id >= %s)
+            """,
+            session_id, session_id, message_id,
+        )
+    await execute("DELETE FROM agent_sources WHERE session_id = %s AND created_at >= %s", session_id, first["created_at"])
+    await execute("DELETE FROM agent_messages WHERE session_id = %s AND id >= %s", session_id, message_id)
+
+
+async def copy_until(source: dict, message_id: int, title: str) -> str:
+    """A new chat with everything of another one before a message."""
+    old = str(source["id"])
+    row = await fetch_one(
+        """
+        INSERT INTO agent_sessions (user_id, title, skills, picked, permission, effort)
+        VALUES (%s, %s, %s, %s, %s, %s) RETURNING id
+        """,
+        source["user_id"], title, jsonb(source["skills"]), source["picked"], source["permission"], source["effort"],
+    )
+    new = str(row["id"])
+    first = await fetch_one("SELECT created_at FROM agent_messages WHERE id = %s", message_id)
+    await execute(
+        """
+        INSERT INTO agent_messages (session_id, user_id, role, content, data, created_at)
+        SELECT %s, user_id, role, content, data, created_at FROM agent_messages
+         WHERE session_id = %s AND id < %s ORDER BY id
+        """,
+        new, old, message_id,
+    )
+    await execute(
+        """
+        INSERT INTO agent_sources (session_id, n, key, data, created_at)
+        SELECT %s, n, key, data, created_at FROM agent_sources
+         WHERE session_id = %s AND (created_at IS NULL OR created_at < %s)
+        """,
+        new, old, first["created_at"],
+    )
+    for table, columns in (("agent_requests", "call_id, kind, body, answer, created_at"), ("agent_progress", "call_id, data")):
+        await execute(
+            f"""
+            INSERT INTO {table} (session_id, {columns}) SELECT %s, {columns} FROM {table}
+             WHERE session_id = %s AND call_id IN (
+                SELECT c->>'id' FROM agent_messages m, jsonb_array_elements(COALESCE(m.data->'calls', '[]')) c
+                 WHERE m.session_id = %s)
+            """,
+            new, old, new,
+        )
+    # What was compacted stays compacted, with the numbers of the new messages.
+    ids = await fetch_all(
+        "SELECT session_id::text AS s, id FROM agent_messages WHERE session_id = ANY(%s::uuid[]) AND (session_id = %s OR id < %s) ORDER BY id",
+        [old, new], new, message_id,
+    )
+    place = dict(zip([r["id"] for r in ids if r["s"] == old], [r["id"] for r in ids if r["s"] == new]))
+
+    def here(upto: int) -> int:
+        return max((n for o, n in place.items() if o <= upto), default=0)
+
+    kept = [{**c, "upto": here(c["upto"]), "at": here(c["at"])} for c in source["compactions"] if c["upto"] < message_id]
+    await update_session(
+        new, compactions=kept, summary=kept[-1]["summary"] if kept else None, summary_upto=kept[-1]["upto"] if kept else 0,
+        cleared_upto=here(min(source["cleared_upto"], message_id - 1)),
+    )
+    return new
 
 
 async def get_session(session_id: str, user_id: str | None = None) -> dict | None:

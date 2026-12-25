@@ -97,6 +97,15 @@ export interface SourceRef {
   authors?: string[] | string;
 }
 
+/** A place where the older part of a chat was made into notes for the model. */
+export interface Compaction {
+  /** The newest message at that moment. */
+  at: number;
+  time: number;
+  before: number;
+  after: number;
+}
+
 export interface LiveStep {
   id: string;
   name?: string;
@@ -112,10 +121,16 @@ export type AgentEvent =
       session: AgentSession;
       messages: AgentMessage[];
       hidden: number[];
+      /** Of what the page already has, up to `after`, everything behind `kept`
+       * was taken out of the chat. */
+      after: number;
+      kept: number;
+      compactions: Compaction[];
       requests: OpenRequest[];
       sources: SourceRef[];
     }
-  | { type: "live"; text: string; thoughts: string; steps: LiveStep[] }
+  | { type: "live"; text: string; thoughts: string; steps: LiveStep[]; compacting: boolean }
+  | { type: "compacting"; on: boolean }
   | { type: "text"; text: string }
   | { type: "thought"; text: string }
   | ({ type: "step" } & LiveStep)
@@ -351,6 +366,30 @@ export function formatTime(seconds: number): string {
   if (s < 60) return `${s} s`;
   if (s < 3600) return `${Math.floor(s / 60)} min ${s % 60} s`;
   return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+
+/** "3 minutes ago", with the exact time for whoever wants it. */
+export function useAgo(at: string): { ago: string; exact: string } {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const then = new Date(at);
+  // The clocks of the server and of this device differ a little.
+  const minutes = Math.floor(Math.max(0, Math.max(now, Date.now()) - then.getTime()) / 60_000);
+  const time = then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const day = then.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"} ago`;
+  return {
+    ago:
+      minutes < 1 ? "Just now"
+        : minutes < 60 ? count(minutes, "minute")
+          : minutes < 1440 ? count(Math.floor(minutes / 60), "hour")
+            : minutes < 10_080 ? count(Math.floor(minutes / 1440), "day")
+              : day,
+    exact: `${day}, ${time}`,
+  };
 }
 
 /** Ticks once a second while something runs. */

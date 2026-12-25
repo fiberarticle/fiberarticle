@@ -1,12 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import {
   AppWindow, Download, ExternalLink, File as FileIcon, FileText, FolderArchive, Image as ImageIcon, NotebookPen, RotateCw, Table2, X,
 } from "lucide-react";
 import { Markdown } from "@/components/agent/markdown";
-import { Button } from "@/components/ui/button";
+import { Option } from "@/components/agent/option";
 import { Loading, MatrixLoader } from "@/components/ui/matrix-loader";
 import { apiFetch } from "@/lib/api";
 import { fetchFile, formatSize, saveFile, usePicture, workPath, type Show, type SourceRef } from "@/lib/agent";
@@ -27,10 +26,10 @@ const viewAs = (path: string) =>
 function SaveButton({ path, name, label, small = true }: { path: string; name: string; label?: string; small?: boolean }) {
   const [state, setState] = React.useState<"ready" | "busy" | "failed">("ready");
   return (
-    <Button
-      size={label ? "sm" : "icon-sm"}
-      variant={label ? "outline" : "ghost"}
-      loading={state === "busy"}
+    <Option
+      look={label ? "line" : "plain"}
+      icon={!label}
+      busy={state === "busy"}
       aria-label={label ? undefined : `Download ${name}`}
       onClick={async (e) => {
         e.stopPropagation();
@@ -45,7 +44,7 @@ function SaveButton({ path, name, label, small = true }: { path: string; name: s
       className={cn(!small && "w-full")}
     >
       <Download /> {state === "failed" && label ? "Try again" : label}
-    </Button>
+    </Option>
   );
 }
 
@@ -146,7 +145,7 @@ export function ResultCard({ show, session, version, onOpen }: { show: Show; ses
     const icon = as === "page" ? AppWindow : as === "table" ? Table2 : as === "file" ? FileIcon : FileText;
     return (
       <Row icon={icon} title={title} note={path} onOpen={as === "file" ? undefined : open}>
-        {as !== "file" && <Button size="sm" variant="outline" onClick={open}>Open</Button>}
+        {as !== "file" && <Option look="line" onClick={open}>Open</Option>}
         <SaveButton path={workPath(session, path)} name={path.split("/").pop() ?? path} label={as === "file" ? "Download" : undefined} />
       </Row>
     );
@@ -163,22 +162,20 @@ export function ResultCard({ show, session, version, onOpen }: { show: Show; ses
   if (show.document_id)
     return (
       <Row icon={NotebookPen} title={title} note={`${text("sections")} sections, ${Number(show.words ?? 0).toLocaleString()} words`}>
-        <Button size="sm" variant="outline" asChild><Link href={`/article-writer/${text("document_id")}`}>Open</Link></Button>
+        <Option look="line" href={`/article-writer/${text("document_id")}`}>Open</Option>
       </Row>
     );
   if (show.table_id)
     return (
       <Row icon={Table2} title={title} note={`${text("rows")} papers`}>
-        <Button size="sm" variant="outline" onClick={() => onOpen({ kind: "papers", id: text("table_id"), title })}>Open</Button>
+        <Option look="line" onClick={() => onOpen({ kind: "papers", id: text("table_id"), title })}>Open</Option>
         <SaveButton path={`/v1/agent/tables/${text("table_id")}/csv`} name={fileName(title, "csv")} />
       </Row>
     );
   if (show.run_id)
     return (
       <Row icon={FileText} title={title || "Research report"} note={`${text("papers")} papers`}>
-        <Button size="sm" variant="outline" asChild>
-          <Link href={`/${show.mode === "literature_review" ? "literature-reviewer" : "researcher"}/${text("run_id")}`}>Open</Link>
-        </Button>
+        <Option look="line" href={`/${show.mode === "literature_review" ? "literature-reviewer" : "researcher"}/${text("run_id")}`}>Open</Option>
       </Row>
     );
   return null;
@@ -304,7 +301,7 @@ function WorkView({ session, view }: { session: string; view: Extract<View, { ki
     return (
       <div className="relative h-full">
         <iframe title={view.title} sandbox="allow-scripts allow-forms allow-modals" srcDoc={got.text} className="block size-full border-0 bg-white" />
-        <Button size="icon-sm" variant="secondary" aria-label="Load the page again" onClick={() => setAgain((n) => n + 1)} className="absolute bottom-3 right-3"><RotateCw /></Button>
+        <Option icon look="line" aria-label="Load the page again" onClick={() => setAgain((n) => n + 1)} className="bg-popover absolute bottom-3 right-3"><RotateCw /></Option>
       </div>
     );
   if (as === "picture") return <div className="flex h-full items-center justify-center overflow-auto bg-white p-4"><img src={got.url} alt={view.title} className="max-h-full max-w-full object-contain" /></div>;
@@ -464,12 +461,12 @@ export function Panel({ view, session, sources, onOpen, onClose }: { view: View;
         <p className="min-w-0 flex-1 truncate font-medium">{title}</p>
         {view.kind === "work" && (
           <>
-            <Button size="sm" variant="ghost" onClick={() => onOpen({ kind: "files" })}>All files</Button>
+            <Option onClick={() => onOpen({ kind: "files" })}>All files</Option>
             <SaveButton path={workPath(session, view.path)} name={view.path.split("/").pop() ?? view.path} />
           </>
         )}
         {view.kind === "papers" && <SaveButton path={`/v1/agent/tables/${view.id}/csv`} name={fileName(view.title, "csv")} />}
-        <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={onClose}><X /></Button>
+        <Option icon aria-label="Close" onClick={onClose}><X /></Option>
       </div>
       <div className="min-h-0 flex-1">
         {view.kind === "work" ? <WorkView session={session} view={view} /> : view.kind === "papers" ? <PapersView id={view.id} /> : view.kind === "files" ? <FilesView session={session} onOpen={onOpen} /> : <SourcesView sources={sources} n={view.n} />}

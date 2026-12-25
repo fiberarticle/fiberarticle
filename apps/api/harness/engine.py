@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from harness import files, sandbox, store
-from harness.context import View, fit, size
+from harness.context import View, fit, holds, size
 from harness.store import Message
 from harness.tools.base import Context, NeedsUser, Result, Tool, ToolError
 from llm.abilities import longest_answer
@@ -244,7 +244,7 @@ class Engine:
         holding = [m for m in self.log.messages if m.data.get("files") and m.id > self.view.summary_upto]
         sees = can_see(self.context.llm) if holding else False
         # All files together may take a third of what the model holds.
-        room = int(window_of(self.context.llm) * 3.4 / 3 / max(1, len(holding)))
+        room = int(holds(self.context.llm) * 3.4 / 3 / max(1, len(holding)))
         for m in holding:
             rows = await files.ready([f["id"] for f in m.data["files"]], self.context.user_id, wait)
             out[m.id] = files.parts(rows, sees, room)

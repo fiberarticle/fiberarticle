@@ -3,12 +3,9 @@
 import * as React from "react";
 import {
   ArrowUp,
-  ClipboardCheck,
   Check,
   FileText,
   Paperclip,
-  PenLine,
-  Search,
   X,
 } from "lucide-react";
 import {
@@ -19,6 +16,7 @@ import {
 } from "@/components/prompt-kit/prompt-input";
 import { StarBorder } from "@/components/star-border";
 import { AgentIcon } from "@/components/agent/agent-icon";
+import { ResearcherIcon, ReviewerIcon, WriterIcon } from "@/components/feature-icons";
 import { Button } from "@/components/ui/button";
 import { MatrixLoader } from "@/components/ui/matrix-loader";
 import { cn } from "@/lib/utils";
@@ -121,7 +119,7 @@ export const AGENTS: AgentDef[] = [
     label: "Researcher",
     tagline: "Deep run across 4 scholarly indexes",
     placeholder: "Describe a research topic, question, or hypothesis...",
-    icon: Search,
+    icon: ResearcherIcon,
     accent: "#fca91e",
   },
   {
@@ -129,7 +127,7 @@ export const AGENTS: AgentDef[] = [
     label: "Article Writer",
     tagline: "Researches, then writes a full article",
     placeholder: "What should your article be about?",
-    icon: PenLine,
+    icon: WriterIcon,
     accent: "#ff7db1",
   },
   {
@@ -137,7 +135,7 @@ export const AGENTS: AgentDef[] = [
     label: "Literature Reviewer",
     tagline: "Evidence matrix, gaps, and future work",
     placeholder: "Describe the topic for a literature review...",
-    icon: ClipboardCheck,
+    icon: ReviewerIcon,
     accent: "#50c158",
   },
 ];
