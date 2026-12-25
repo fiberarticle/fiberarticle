@@ -98,7 +98,7 @@ export function Researcher() {
       setError(
         e instanceof ApiError
           ? e.message
-          : "The Fiberarticle API is unreachable. Is it running?"
+          : "Fiberarticle cannot be reached right now. Try again in a minute."
       );
       setStarting(false);
     }

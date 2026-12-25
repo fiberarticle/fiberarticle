@@ -4,6 +4,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { bearer, emailOTP, jwt } from "better-auth/plugins";
 import { prisma } from "@/lib/db";
 import { sendRendered, sendRenderedQuietly } from "@/lib/email";
+import { countTry, countWrong, RATE_LIMIT } from "@/lib/limits";
 import { captureServerEvent } from "@/lib/posthog-server";
 import {
   deviceFrom,
@@ -113,8 +114,10 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  rateLimit: RATE_LIMIT,
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      countTry(ctx);
       if (!PASSWORD_PATHS.has(ctx.path)) return;
       const body = ctx.body as
         | { password?: string; newPassword?: string }
@@ -138,6 +141,7 @@ export const auth = betterAuth({
     // whether the endpoint's session middleware writes back to this same
     // context object is an internal detail not worth depending on.
     after: createAuthMiddleware(async (ctx) => {
+      countWrong(ctx);
       if (ctx.path !== "/change-password") return;
       const returned = ctx.context.returned;
       if (returned instanceof APIError) return;

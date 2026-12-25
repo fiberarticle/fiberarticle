@@ -210,7 +210,7 @@ export function Dashboard({
       setError(
         e instanceof ApiError
           ? e.message
-          : "The Fiberarticle API is unreachable. Is it running?"
+          : "Fiberarticle cannot be reached right now. Try again in a minute."
       );
       setStarting(false);
     }
@@ -245,8 +245,8 @@ export function Dashboard({
 
         {apiDown && (
           <Callout tone="error">
-            The Fiberarticle API is unreachable. Start it and this page will
-            recover automatically.
+            Fiberarticle cannot be reached right now. This page comes back by
+            itself.
           </Callout>
         )}
         {llmNotConfigured && (

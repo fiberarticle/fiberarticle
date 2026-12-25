@@ -297,7 +297,7 @@ function ActivateStep({
       setLoadError(
         e instanceof ApiError
           ? e.message
-          : "The Fiberarticle API is unreachable. Try again in a minute."
+          : "Fiberarticle cannot be reached right now. Try again in a minute."
       );
     }
   }, [token]);
@@ -321,7 +321,7 @@ function ActivateStep({
       setActivateError(
         e instanceof ApiError
           ? e.message
-          : "The Fiberarticle API is unreachable. Nothing changed; try again."
+          : "Fiberarticle cannot be reached right now. Nothing changed; try again."
       );
       // It may have moved on meanwhile (activated from another tab, or
       // cancelled): show Microsoft's current view.

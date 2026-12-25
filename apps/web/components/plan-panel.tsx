@@ -59,7 +59,7 @@ export function PlanPanel() {
       .then(setStatus)
       .catch((e) =>
         setError(
-          e instanceof ApiError ? e.message : "The Fiberarticle API is unreachable."
+          e instanceof ApiError ? e.message : "Fiberarticle cannot be reached right now. Try again in a minute."
         )
       );
   }, []);

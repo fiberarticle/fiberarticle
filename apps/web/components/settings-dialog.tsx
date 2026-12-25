@@ -334,7 +334,7 @@ function LlmPanel() {
       window.dispatchEvent(new Event(MODEL_CHANGED));
     } catch (e) {
       setError(
-        e instanceof ApiError ? e.message : "The Fiberarticle API is unreachable."
+        e instanceof ApiError ? e.message : "Fiberarticle cannot be reached right now. Try again in a minute."
       );
     } finally {
       setPending(false);
@@ -345,7 +345,7 @@ function LlmPanel() {
     <form onSubmit={onSave} className="flex flex-col gap-5">
       {apiDown && (
         <Callout tone="error">
-          The Fiberarticle API is unreachable. LLM settings need it running.
+          Fiberarticle cannot be reached right now. Try again in a minute.
         </Callout>
       )}
       <div className="grid gap-2 sm:grid-cols-3">

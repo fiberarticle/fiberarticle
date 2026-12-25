@@ -17,18 +17,38 @@ function decodeJwtExpiry(token: string): number {
   }
 }
 
+/** Asks for a token, and again after a moment when the server is busy. */
+async function askForToken(): Promise<string> {
+  for (let turn = 1; ; turn++) {
+    const res = await fetch("/api/auth/token", { credentials: "include" });
+    if (res.ok) {
+      const data = (await res.json()) as { token: string };
+      cachedToken = data.token;
+      cachedExpiry = decodeJwtExpiry(data.token);
+      return data.token;
+    }
+    if (res.status === 401) {
+      throw new ApiError(401, "Your sign-in has ended. Please sign in again.");
+    }
+    if (turn === 4) {
+      throw new ApiError(res.status, "Fiberarticle is very busy right now. Please try again in a minute.");
+    }
+    // Not all at the same moment: a whole class may be waiting.
+    await new Promise((done) => setTimeout(done, turn * 1000 + Math.random() * 1500));
+  }
+}
+
+let asking: Promise<string> | null = null;
+
 export async function getApiToken(): Promise<string> {
   if (cachedToken && Date.now() < cachedExpiry - 30_000) {
     return cachedToken;
   }
-  const res = await fetch("/api/auth/token", { credentials: "include" });
-  if (!res.ok) {
-    throw new Error("Not authenticated");
-  }
-  const data = (await res.json()) as { token: string };
-  cachedToken = data.token;
-  cachedExpiry = decodeJwtExpiry(data.token);
-  return data.token;
+  // A page starts with several calls at once. They share one question.
+  asking ??= askForToken().finally(() => {
+    asking = null;
+  });
+  return asking;
 }
 
 /**

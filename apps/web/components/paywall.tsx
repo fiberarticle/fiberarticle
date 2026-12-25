@@ -257,7 +257,7 @@ export function Paywall({
       setLoadError(
         e instanceof ApiError
           ? e.message
-          : "The Fiberarticle API is unreachable. This page will recover once it is back."
+          : "Fiberarticle cannot be reached right now. This page comes back by itself."
       );
     }
   }, []);
