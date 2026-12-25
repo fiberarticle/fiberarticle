@@ -72,7 +72,7 @@ export async function sendEmail({
     content: Buffer.from(image.base64, "base64"),
     filename: image.filename,
     contentType: image.contentType,
-    inlineContentId: image.cid,
+    contentId: image.cid,
   }));
 
   const { error } = await resend.emails.send({

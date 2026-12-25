@@ -6,12 +6,12 @@ pydantic-settings==2.14.2
 python-dotenv==1.2.2
 psycopg[binary,pool]==3.3.4
 pgvector==0.4.2
-PyJWT==2.13.0
-cryptography==49.0.0
+PyJWT==2.15.1
+cryptography==51.0.1
 litellm==1.90.2
 langgraph==1.2.7
-langgraph-checkpoint-postgres==3.1.0
-fastembed==0.8.0
+langgraph-checkpoint-postgres==3.3.0
+fastembed==0.10.0
 pymupdf4llm==1.28.0
 python-docx==1.2.0
 python-multipart==0.0.32
@@ -25,6 +25,6 @@ opentelemetry-exporter-otlp-proto-http==1.45.2
 # The agent: Word, Excel, PowerPoint, pictures, sound and video people attach.
 openpyxl==3.1.5
 python-pptx==1.0.2
-pillow>=12.0
+pillow>=13.0
 av>=16.0
 faster-whisper==1.2.1

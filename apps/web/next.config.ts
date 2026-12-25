@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   // Production runs from the self-contained .next/standalone bundle on the
   // VM (node server.js), so deploys copy artifacts instead of node_modules.
   output: "standalone",
+  // The only picture that goes through next/image is an SVG, which is sent as
+  // it is. So the service that converts pictures on the server stays off:
+  // twice in 2026 it was a way in for anybody.
+  images: { unoptimized: true },
   // The Assistant and Extract are gone: the agent does their work. Saved
   // links still lead somewhere.
   redirects: async () =>

@@ -91,6 +91,10 @@ jobs:
             sudo tar -xzf /tmp/web-bundle.tar.gz -C /opt/fiberarticle-web-next
             sudo chown -R ubuntu:ubuntu /opt/fiberarticle-web-next
             rm /tmp/web-bundle.tar.gz
+            # The picture library is made for one kind of machine and Node. It
+            # must work here before the running site is touched.
+            (cd /opt/fiberarticle-web-next && node -e "require(\"sharp\")({create:{width:8,height:8,channels:3,background:\"white\"}}).webp().toBuffer().then((b) => console.log(process.version, \"makes pictures\", b.length))") \
+              || { echo "::error::The new web build does not run on this server. The site was left as it is."; exit 1; }
             sudo systemctl stop fiberarticle-web
             sudo mv /opt/fiberarticle-web /opt/fiberarticle-web-old
             sudo mv /opt/fiberarticle-web-next /opt/fiberarticle-web
